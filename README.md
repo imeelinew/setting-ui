@@ -29,7 +29,7 @@ xcodegen generate
 ## Use with an Agent
 
 ```text
-Build this app's macOS settings window using https://github.com/imeelinew/kit-setting-ui.
+Build this app's macOS settings window using https://github.com/imeelinew/setting-ui.
 Read skills/macos-settings-ui/SKILL.md and copy the window shell and controls from SettingsUI/ directly.
 ```
 
