@@ -9,10 +9,12 @@ struct StorageSettingsView: View {
 
     var body: some View {
         PreferencesForm {
-            Section("History") {
+            Section("Capacity Bar") {
                 StorageBreakdownView(breakdown: settings.storage)
+            }
 
-                PreferencesRow(label: "Keep History For") {
+            Section("Step Slider") {
+                PreferencesRow(label: "Deferred Commit") {
                     // Hold the pending choice while the confirmation sheet is open;
                     // cancelling lets the glass knob spring back to the active value.
                     GlassStepSlider(
@@ -21,10 +23,12 @@ struct StorageSettingsView: View {
                         title: { LocalizedStringKey($0.title) },
                         onCommit: { requestRetentionChange(to: $0) }
                     )
-                    .accessibilityLabel(Text("Keep History For"))
+                    .accessibilityLabel(Text("Deferred Commit"))
                 }
+            }
 
-                PreferencesRow(label: "Local Data") {
+            Section("Destructive Action") {
+                PreferencesRow(label: "State Machine") {
                     switch settings.dataState {
                     case .populated:
                         Button("Clear…") {
@@ -43,7 +47,7 @@ struct StorageSettingsView: View {
             }
         }
         .confirmationDialog(
-            "Change history retention to \(pendingRetention?.title ?? "")?",
+            "Reduce retention to \(pendingRetention?.title ?? "")?",
             isPresented: $confirmingRetentionChange,
             titleVisibility: .visible,
             presenting: pendingRetention

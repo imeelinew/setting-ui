@@ -27,18 +27,18 @@ enum AppAppearance: String, CaseIterable, Identifiable {
     }
 }
 
-enum DisplayScreenOption: String, CaseIterable, Identifiable {
-    case mouse
-    case activeWindow
-    case primary
+enum SegmentOption: String, CaseIterable, Identifiable {
+    case compact
+    case balanced
+    case comfortable
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .mouse: return "Mouse"
-        case .activeWindow: return "Active Window"
-        case .primary: return "Primary"
+        case .compact: return "Compact"
+        case .balanced: return "Balanced"
+        case .comfortable: return "Comfortable"
         }
     }
 }
@@ -125,17 +125,17 @@ enum DataIndexState: Equatable {
 @MainActor
 @Observable
 final class DemoSettings {
-    var launchAtLogin = false
-    var showMenuBarIcon = true
-    var animateMenuBarIcon = true
-    var displayScreen: DisplayScreenOption = .mouse
+    var plainToggle = false
+    var parentToggle = true
+    var dependentToggle = true
+    var segmentOption: SegmentOption = .compact
 
     var appearance: AppAppearance = .system {
         didSet { appearance.apply() }
     }
-    var soundEffectsEnabled = true
-    var soundVolume: Double = 0.5
-    var notificationsEnabled = true
+    var sliderEnabled = true
+    var detentValue: Double = 0.5
+    var badgedToggle = true
 
     var retention: RetentionPeriod = .threeMonths
     var storage: StorageBreakdown = .sample

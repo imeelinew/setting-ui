@@ -1,51 +1,60 @@
 ---
 name: macos-settings-ui
-description: Implement native macOS Tahoe settings windows using the SettingsUI reference shell, Liquid Glass controls, motion parameters, and AppKit shortcut recorder. Use when building or refactoring a macOS preferences window in SwiftUI and AppKit.
+description: Build macOS 27 (Tahoe) settings windows in SwiftUI and AppKit using the SettingsUI shell, Liquid Glass controls, motion constants, and AppKit shortcut recorder.
 ---
 
 # macOS Settings UI
 
-Reference implementation: `SettingsUI/` in this repository. Copy components verbatim rather than reimplementing approximations with stock SwiftUI controls.
+Reference source: `SettingsUI/`. Copy components from `SettingsUI/Shell/` and `SettingsUI/Controls/` directly; do not substitute stock SwiftUI controls.
 
 ## Window and Navigation
 
-- Host `NavigationSplitView(columnVisibility: .constant(.all))` inside `NSHostingController` with `sizingOptions = []` as the `NSWindow.contentViewController`.
-- Set `styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]`, `toolbarStyle = .unified`, `titleVisibility = .visible`.
-- Clamp window bounds: `780x560` default, `720x480` minimum, `960x760` maximum. Disable zoom and full-screen.
-- Walk the `NSViewController` tree on show and resize to lock the underlying `NSSplitViewController`: `canCollapse = false`, `canCollapseFromWindowResize = false`, sidebar thickness `212...248`, detail minimum `500`. Remove `.sidebarToggle` from the toolbar.
-- Put back/forward navigation (`chevron.left`, `chevron.right`) in `ToolbarItemGroup(placement: .navigation)` backed by a history stack.
-- Place a `28pt`-tall capsule search field (`Color.primary.opacity(0.065)`) at the top of the sidebar. Filter tabs by both tab title and setting labels, showing matched setting labels as a `10.5pt` secondary subtitle.
-- Group sidebar rows with `12pt` vertical spacers between groups and `2pt` spacing within groups. Each row uses a `22x22` (`r = 6`) vertical-gradient SF Symbol badge (`SettingsBadgeIcon`), `13pt` label, and `Color.primary.opacity(0.085)` (`r = 8`) selection fill.
+- Host `NavigationSplitView(columnVisibility: .constant(.all))` in `NSHostingController` with `sizingOptions = []` as `NSWindow.contentViewController`.
+- `NSWindow`: `styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]`, `toolbarStyle = .unified`, `titleVisibility = .visible`.
+- Bounds: `780x560` default, `720x480` min, `960x760` max. Disable zoom button and full-screen (`[.fullScreenNone, .fullScreenDisallowsTiling]`).
+- Sidebar lock: walk `contentViewController` children on show and resize to configure `NSSplitViewController`: `canCollapse = false`, `canCollapseFromWindowResize = false`, sidebar thickness `212` min / `218` ideal / `248` max, detail min `500`. Remove `.sidebarToggle` from toolbar.
+- Toolbar history: back/forward (`chevron.left`, `chevron.right`) in `ToolbarItemGroup(placement: .navigation)` backed by a history stack.
+- Sidebar search: `28pt` capsule (`Color.primary.opacity(0.065)`) at top of sidebar. Match tab titles and setting labels; render matched setting labels as a `10.5pt` secondary subtitle.
+- Sidebar rows: `12pt` spacers between groups, `2pt` spacing within groups. Each row has a `22x22` (`r = 6`) vertical-gradient SF Symbol badge (`SettingsBadgeIcon`, `11.5pt` semibold white glyph), `13pt` label, and `Color.primary.opacity(0.085)` (`r = 8`) selection fill.
 
 ## Form and Rows
 
-- Wrap every page in `PreferencesForm` (`.formStyle(.grouped)`, `.contentMargins(.top, 0, for: .scrollContent)`, and `DisableScrollBounce`).
-- Use `SettingsRowTitle` (`13pt` primary title, optional `11.5pt` secondary description, `2.5pt` spacing).
-- Keep descriptions to one short factual line and omit them when the label is self-explanatory.
-- Dim dependent disabled rows with `.disabled(!enabled).opacity(enabled ? 1 : 0.5)`.
-- Do not repeat the same control pattern purely for decoration.
+- Wrap each page in `PreferencesForm` (`.formStyle(.grouped)`, `.contentMargins(.top, 0, for: .scrollContent)`, `DisableScrollBounce`).
+- Use `SettingsRowTitle`: `13pt` primary title, optional `11.5pt` secondary description, `2.5pt` spacing.
+- Descriptions: at most one line; omit when the label is self-explanatory.
+- Dependent disabled rows: `.disabled(!enabled).opacity(enabled ? 1 : 0.5)`.
+- One control per setting; no decorative duplicates.
 
 ## Controls and Motion
 
-- Shared spring: `Animation.spring(response: 0.26, dampingFraction: 0.86)`. Respect `accessibilityReduceMotion` everywhere.
-- Segmented choice: use `LiquidGlassSegmentedPicker` (not `.pickerStyle(.segmented)`). On press/drag, the lens expands (`1.21x` width, `39pt` height, `1.095x` dual-masked center magnification), interpolates width across unequal segments, and emits `.alignment` haptics on segment crossings.
-- Continuous slider with default stop: use `MagneticDetentSlider` (`GlassTrackSlider` with `.glassEffect(.clear/.regular)` expanding knob `24x15` -> `36x26`, center detent at `0.5` with `0.048` snap radius and `.alignment` haptic).
-- Discrete slider with confirmation: use `GlassStepSlider`. Commit only on release so cancelling a `.confirmationDialog` lets the knob spring back to the active value.
-- Appearance selector: use `AppearanceSchemeCard` (`82x56` wallpaper + miniature window preview, diagonal split for Follow System, `2.5pt` `Color.accentColor` selection ring).
-- Storage breakdown: use `StorageBreakdownView` (`8pt` capsule bar, `6pt` minimum sliver, `1.5pt` inter-segment gap, `monospacedDigit` summary and legend).
-- Shortcuts: use `AppShortcut`, `GlobalHotkeyManager` (Carbon `RegisterEventHotKey`), `ShortcutRecorderControl` (`136x26` `r = 13` AppKit pill), and `ShortcutSettingRow` (hover-revealed `22x22` circular reset button, `0.14s` `easeOut`). Pause global hotkeys and yield `⌘W` in `NSWindow.performKeyEquivalent` while `ShortcutRecorderControl.activeRecorder != nil`.
-- Overlay `ArrowCursorOverlay` on custom SwiftUI controls containing `Text` so AppKit never shows an I-beam cursor.
+- Spring: `Animation.spring(response: 0.26, dampingFraction: 0.86)`. Pass `nil` when `accessibilityReduceMotion` is true.
+- `LiquidGlassSegmentedPicker` (never `.pickerStyle(.segmented)`): `1.21x` pressed width, `39pt` pressed height, `1.095x` dual-masked center magnification, monotonic drag center map, width interpolation across adjacent segments, `.alignment` haptic per crossing.
+- `GlassTrackSlider`: `4pt` track, `.glassEffect(.regular -> .clear)` capsule knob (`24x15` resting, `36x26` dragging).
+- `MagneticDetentSlider`: `GlassTrackSlider` with center detent `0.5`, snap radius `0.048`, `.alignment` haptic on entry.
+- `GlassStepSlider`: free drag with stop ticks and `.alignment` haptics; commit only on release so cancelling a `.confirmationDialog` springs the knob back to the active value.
+- `AppearanceSchemeCard`: `82x56` (`r = 8`) wallpaper and miniature window preview, diagonal split mask for `Follow System`, `2.5pt` `Color.accentColor` ring (`r = 11`).
+- `StorageBreakdownView`: `8pt` capsule bar, `6pt` min sliver, `1.5pt` inter-segment gap, `monospacedDigit` summary and legend.
+- `ArrowCursorOverlay`: overlay on custom SwiftUI controls containing `Text` to prevent AppKit I-beam cursors.
+
+## Shortcuts and Keyboard
+
+- Use `AppShortcut`, `GlobalHotkeyManager` (Carbon `RegisterEventHotKey`), `ShortcutRecorderControl`, and `ShortcutSettingRow`.
+- `ShortcutRecorderControl`: `136x26` AppKit pill (`r = 13`, continuous), `1.5pt` accent focus border, live modifier preview, `Escape` cancels, clears conflicting bindings.
+- `ShortcutSettingRow`: hover-revealed `22x22` circular reset button when customized (`scaleEffect(0.86 -> 1)`, `opacity(0 -> 1)`, `.easeOut(duration: 0.14)`).
+- `NSWindow.performKeyEquivalent`: check `ShortcutRecorderControl.activeRecorder != nil` before handling `⌘W` so recording does not close the window.
+- Pause `GlobalHotkeyManager` while any recorder is active; resume on commit, cancel, or `NSWindow.didResignKeyNotification`.
+- Global shortcuts require a primary modifier (non-Shift) or function key and reject bare `⌘Q`, `⌘W`, `⌘H`, `⌘M`, `⌘,`. Local shortcuts also allow `Space`, `Tab`, `⌫`, `⌦`.
 
 ## Source Map
 
-| Need | File |
+| Component | File |
 | --- | --- |
-| Window, toolbar history, sidebar search, split lock | `SettingsUI/Shell/SettingsWindowController.swift` |
-| Tab registry, badge palettes, search terms | `SettingsUI/Shell/SettingsTab.swift` |
-| Form container, scroll bounce fix, row primitives, badge icon | `SettingsUI/Controls/SettingsForm.swift` |
-| Draggable magnifying segmented control | `SettingsUI/Controls/LiquidGlassSegmentedPicker.swift` |
-| Detent and discrete Liquid Glass sliders | `SettingsUI/Controls/LiquidGlassSliders.swift` |
-| System / Light / Dark preview cards | `SettingsUI/Controls/AppearanceSchemeCard.swift` |
-| Segmented storage bar and legend | `SettingsUI/Controls/StorageBreakdownView.swift` |
-| Carbon global hotkeys, recorder pill, hover reset row | `SettingsUI/Controls/ShortcutRecorder.swift` |
-| Standard macOS menu bar | `SettingsUI/App/ApplicationMenu.swift` |
+| Window, split lock, toolbar history, sidebar search | `SettingsUI/Shell/SettingsWindowController.swift` |
+| Tabs, sidebar groups, badge gradients, search terms | `SettingsUI/Shell/SettingsTab.swift` |
+| `PreferencesForm`, `DisableScrollBounce`, row views, `SettingsBadgeIcon`, `ArrowCursorOverlay` | `SettingsUI/Controls/SettingsForm.swift` |
+| `LiquidGlassSegmentedPicker` | `SettingsUI/Controls/LiquidGlassSegmentedPicker.swift` |
+| `GlassTrackSlider`, `MagneticDetentSlider`, `GlassStepSlider` | `SettingsUI/Controls/LiquidGlassSliders.swift` |
+| `AppearanceSchemeCard` | `SettingsUI/Controls/AppearanceSchemeCard.swift` |
+| `StorageBreakdownView` | `SettingsUI/Controls/StorageBreakdownView.swift` |
+| `AppShortcut`, `GlobalHotkeyManager`, `ShortcutRecorderControl`, `ShortcutSettingRow` | `SettingsUI/Controls/ShortcutRecorder.swift` |
+| Menu bar | `SettingsUI/App/ApplicationMenu.swift` |

@@ -9,7 +9,7 @@ struct PrivacySettingsView: View {
         PreferencesForm {
             Section {
                 if settings.ignoredApps.isEmpty {
-                    Text("No ignored apps")
+                    Text("No applications")
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
                 } else {
@@ -25,9 +25,9 @@ struct PrivacySettingsView: View {
                 }
                 .buttonStyle(.borderless)
             } header: {
-                Text("Ignored Apps")
+                Text("Application List")
             } footer: {
-                Text("Excluded applications are skipped automatically")
+                Text("Selected applications are excluded automatically.")
             }
         }
     }

@@ -42,15 +42,15 @@ struct GeneralSettingsView: View {
 
                     Divider()
 
-                    // Row 2: Menu picker + info button opening modal options sheet
+                    // Row 2: Pop-up button + info button opening modal options sheet
                     HStack(spacing: 8) {
-                        Text("Update Channel")
+                        Text("Pop-Up Button")
                             .font(.system(size: 13))
                             .foregroundStyle(.primary)
 
                         Spacer(minLength: 10)
 
-                        Picker("Update Channel", selection: $settings.updateChannel) {
+                        Picker("Pop-Up Button", selection: $settings.updateChannel) {
                             ForEach(UpdateChannel.allCases) { channel in
                                 Text(channel.title).tag(channel)
                             }
@@ -67,38 +67,38 @@ struct GeneralSettingsView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(Text("Update Options"))
+                        .accessibilityLabel(Text("Options Sheet"))
                     }
                     .padding(.top, 8)
                     .padding(.bottom, -2)
                 }
             }
 
-            Section("Startup") {
+            Section("Toggles") {
                 SettingsToggleRow(
-                    title: "Launch at Login",
-                    isOn: $settings.launchAtLogin
+                    title: "Switch",
+                    isOn: $settings.plainToggle
                 )
 
                 SettingsToggleRow(
-                    title: "Show Menu Bar Icon",
-                    description: "Keep a quick-access icon in the menu bar",
-                    isOn: $settings.showMenuBarIcon
+                    title: "Described Switch",
+                    description: "Controls the dependent switch below",
+                    isOn: $settings.parentToggle
                 )
 
                 SettingsToggleRow(
-                    title: "Animate Icon",
-                    isOn: $settings.animateMenuBarIcon
+                    title: "Dependent Switch",
+                    isOn: $settings.dependentToggle
                 )
-                .disabled(!settings.showMenuBarIcon)
-                .opacity(settings.showMenuBarIcon ? 1 : 0.5)
+                .disabled(!settings.parentToggle)
+                .opacity(settings.parentToggle ? 1 : 0.5)
             }
 
-            Section("Window") {
-                PreferencesRow(label: "Display Screen") {
+            Section("Segmented Control") {
+                PreferencesRow(label: "Liquid Glass Lens") {
                     LiquidGlassSegmentedPicker(
-                        options: DisplayScreenOption.allCases,
-                        selection: $settings.displayScreen,
+                        options: SegmentOption.allCases,
+                        selection: $settings.segmentOption,
                         labelKey: { LocalizedStringKey($0.title) }
                     )
                 }

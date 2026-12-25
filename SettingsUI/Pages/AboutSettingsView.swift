@@ -35,9 +35,9 @@ struct AboutSettingsView: View {
                 }
             }
 
-            Section("Repository") {
+            Section("Links") {
                 HStack {
-                    Text("GitHub")
+                    Text("External Link")
                     Spacer()
                     Link(destination: Self.repositoryURL) {
                         HStack(spacing: 4) {

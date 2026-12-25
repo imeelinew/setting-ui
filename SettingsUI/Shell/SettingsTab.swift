@@ -60,33 +60,35 @@ enum SettingsTab: Int, CaseIterable, Hashable, Identifiable {
         switch self {
         case .general:
             return [
-                "Updates", "Update Channel", "Check Now",
+                "Updates", "Pop-Up Button", "Check Now",
                 "Automatically check for updates", "Download new updates when available",
-                "Startup", "Launch at Login", "Show Menu Bar Icon", "Animate Icon",
-                "Window", "Display Screen", "Mouse", "Active Window", "Primary",
+                "Toggles", "Switch", "Described Switch", "Dependent Switch",
+                "Segmented Control", "Liquid Glass Lens", "Compact", "Balanced", "Comfortable",
             ]
         case .appearance:
             return [
-                "Follow System", "Light", "Dark",
-                "Sound", "Sound Effects", "Volume",
-                "Categories", "Notifications",
+                "Color Scheme", "Follow System", "Light", "Dark",
+                "Detent Slider", "Enabled", "Magnetic Detent",
+                "Badged Row", "Gradient Badge",
             ]
         case .shortcuts:
             return [
-                "Global", "Show Window",
-                "Local", "Quick Action",
+                "Global", "Global Hotkey",
+                "Local", "Local Binding",
             ]
         case .storage:
             return [
-                "History", "Storage Used", "Keep History For", "Local Data", "Clear",
+                "Capacity Bar", "Storage Used",
+                "Step Slider", "Deferred Commit",
+                "Destructive Action", "State Machine", "Clear",
             ]
         case .privacy:
             return [
-                "Ignored Apps", "Add Application",
+                "Application List", "Add Application",
             ]
         case .about:
             return [
-                "Version", "Repository", "GitHub",
+                "Version", "Links", "External Link",
             ]
         }
     }

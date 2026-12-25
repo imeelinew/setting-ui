@@ -5,7 +5,7 @@ struct AppearanceSettingsView: View {
 
     var body: some View {
         PreferencesForm {
-            Section("Appearance") {
+            Section("Color Scheme") {
                 HStack(spacing: 16) {
                     ForEach(AppAppearance.allCases) { option in
                         AppearanceSchemeCard(
@@ -19,27 +19,27 @@ struct AppearanceSettingsView: View {
                 .padding(.vertical, 4)
             }
 
-            Section("Sound") {
+            Section("Detent Slider") {
                 SettingsToggleRow(
-                    title: "Sound Effects",
-                    isOn: $settings.soundEffectsEnabled
+                    title: "Enabled",
+                    isOn: $settings.sliderEnabled
                 )
 
-                PreferencesRow(label: "Volume") {
-                    MagneticDetentSlider(value: $settings.soundVolume)
+                PreferencesRow(label: "Magnetic Detent") {
+                    MagneticDetentSlider(value: $settings.detentValue)
                 }
-                .disabled(!settings.soundEffectsEnabled)
+                .disabled(!settings.sliderEnabled)
             }
 
-            Section("Categories") {
-                Toggle(isOn: $settings.notificationsEnabled) {
+            Section("Badged Row") {
+                Toggle(isOn: $settings.badgedToggle) {
                     HStack(spacing: 10) {
                         SettingsBadgeIcon(
                             symbolName: "bell.fill",
                             topColor: Color(red: 1.00, green: 0.62, blue: 0.10),
                             bottomColor: Color(red: 0.96, green: 0.45, blue: 0.00)
                         )
-                        SettingsRowTitle(title: "Notifications")
+                        SettingsRowTitle(title: "Gradient Badge")
                     }
                 }
                 .toggleStyle(.switch)
