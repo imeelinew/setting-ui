@@ -4,6 +4,8 @@ Reference implementation of a native macOS 27 (Tahoe) settings window in SwiftUI
 
 Each control style, motion curve, window chrome detail, and keyboard interaction appears once in a runnable application so humans and coding agents can inspect and reuse the exact implementation without guesswork.
 
+![SettingsUI](docs/hero.png)
+
 ## Requirements
 
 - macOS 27.0 or later
