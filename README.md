@@ -2,7 +2,7 @@
 
 macOS 27 (Tahoe) settings window in SwiftUI and AppKit. No third-party dependencies.
 
-![SettingsUI](docs/hero.png)
+![SettingsUI](docs/heropage.png)
 
 ## Install
 
