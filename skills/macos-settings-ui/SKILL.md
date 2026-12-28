@@ -45,6 +45,21 @@ Reference source: `SettingsUI/`. Copy components from `SettingsUI/Shell/` and `S
 - Pause `GlobalHotkeyManager` while any recorder is active; resume on commit, cancel, or `NSWindow.didResignKeyNotification`.
 - Global shortcuts require a primary modifier (non-Shift) or function key and reject bare `⌘Q`, `⌘W`, `⌘H`, `⌘M`, `⌘,`. Local shortcuts also allow `Space`, `Tab`, `⌫`, `⌦`.
 
+## AI-Agent-Native Blueprint Studio Workflow
+
+Instead of describing settings layouts back-and-forth in prose, use the structured Blueprint IR (`settings-ui.json`, schema at `schema/settings-blueprint.schema.json`) and `tools/settings-studio`:
+
+1. **Draft a blueprint first** from the user's existing app state (`tools/settings-studio init settings-ui.json --template standard` or write JSON directly following `schema/settings-blueprint.schema.json`), pre-populating `bindingKey` and `agentNote` fields.
+2. **Validate** with `tools/settings-studio validate settings-ui.json`.
+3. **Let the human drag & polish visually (0-code)** by launching native macOS Studio:
+   - CLI (blocks until the user clicks **Send to Agent** and prints structured diff + updated JSON):
+     `./tools/settings-studio design ./settings-ui.json`
+   - MCP Server (`./tools/settings-studio mcp`): exposes `list_settings_controls`, `create_blueprint_template`, `validate_settings_blueprint`, `design_settings_ui`, and `scaffold_settings_swift`.
+4. **Scaffold deterministic Swift 6.4 code**:
+   `./tools/settings-studio scaffold ./settings-ui.json --out ./Sources/Settings --include-kit`
+   Generates `SettingsTab.swift` (with exact RGB badge gradients and auto-indexed `searchableTerms`), `SettingsState.swift`, `SettingsWindowController.swift`, `Pages/*.swift`, and bundles `SettingsUI/Controls/`.
+5. **Wire real app logic**: Replace the generated `// TODO(agent): ...` comments and `bindingKey` properties with the target app's actual `@Observable` store, `UserDefaults`, Sparkle updater, or `SMAppService`.
+
 ## Source Map
 
 | Component | File |
@@ -57,4 +72,7 @@ Reference source: `SettingsUI/`. Copy components from `SettingsUI/Shell/` and `S
 | `AppearanceSchemeCard` | `SettingsUI/Controls/AppearanceSchemeCard.swift` |
 | `StorageBreakdownView` | `SettingsUI/Controls/StorageBreakdownView.swift` |
 | `AppShortcut`, `GlobalHotkeyManager`, `ShortcutRecorderControl`, `ShortcutSettingRow` | `SettingsUI/Controls/ShortcutRecorder.swift` |
+| Blueprint Studio (visual drag-and-drop designer + live renderer) | `SettingsUI/Studio/` |
+| Blueprint JSON Schema | `schema/settings-blueprint.schema.json` |
+| Agent CLI, validator, Swift scaffolder, and stdio MCP server | `tools/settings-studio` |
 | Menu bar | `SettingsUI/App/ApplicationMenu.swift` |

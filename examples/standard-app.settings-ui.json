@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "appName": "FocusNote",
+  "window": {
+    "width": 780,
+    "height": 560
+  },
+  "agentContext": "Native macOS 27 SwiftUI app using @Observable AppSettings and SMAppService for login item management.",
+  "tabs": [
+    {
+      "id": "general",
+      "title": "General",
+      "group": 0,
+      "symbol": "gearshape.fill",
+      "badgePreset": "slate",
+      "sections": [
+        {
+          "id": "gen-startup",
+          "title": "Startup",
+          "items": [
+            {
+              "id": "launchAtLogin",
+              "type": "toggle",
+              "title": "Launch at login",
+              "defaultBool": true,
+              "bindingKey": "settings.launchAtLogin",
+              "agentNote": "Wire to SMAppService.mainApp"
+            },
+            {
+              "id": "showMenuBar",
+              "type": "toggle",
+              "title": "Show menu bar icon",
+              "description": "Keep quick capture available from the menu bar",
+              "defaultBool": true,
+              "bindingKey": "settings.showMenuBarIcon"
+            },
+            {
+              "id": "soundEnabled",
+              "type": "toggle",
+              "title": "Sound feedback",
+              "defaultBool": true,
+              "bindingKey": "settings.soundEnabled"
+            },
+            {
+              "id": "soundVolume",
+              "type": "detentSlider",
+              "title": "Sound Volume",
+              "enabledWhen": "soundEnabled",
+              "defaultValue": 0.5,
+              "detent": 0.5,
+              "bindingKey": "settings.soundVolume"
+            }
+          ]
+        },
+        {
+          "id": "gen-layout",
+          "title": "Interface",
+          "items": [
+            {
+              "id": "density",
+              "type": "segmented",
+              "title": "List Density",
+              "options": ["Compact", "Balanced", "Comfortable"],
+              "defaultOption": "Balanced",
+              "bindingKey": "settings.density"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "appearance",
+      "title": "Appearance",
+      "group": 0,
+      "symbol": "paintpalette.fill",
+      "badgePreset": "pink",
+      "sections": [
+        {
+          "id": "app-theme",
+          "title": "Color Scheme",
+          "items": [
+            {
+              "id": "colorScheme",
+              "type": "appearanceCards",
+              "title": "Color Scheme",
+              "defaultOption": "system",
+              "bindingKey": "settings.appearance"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shortcuts",
+      "title": "Shortcuts",
+      "group": 1,
+      "symbol": "command",
+      "badgePreset": "indigo",
+      "sections": [
+        {
+          "id": "sc-global",
+          "title": "Global",
+          "items": [
+            {
+              "id": "quickCapture",
+              "type": "shortcut",
+              "title": "Quick Capture",
+              "shortcutScope": "global",
+              "defaultShortcut": "⌥Space",
+              "bindingKey": "shortcuts.quickCapture",
+              "agentNote": "Register via Carbon GlobalHotkeyManager"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "about",
+      "title": "About",
+      "group": 2,
+      "symbol": "info.circle.fill",
+      "badgePreset": "cyan",
+      "sections": [
+        {
+          "id": "about-main",
+          "items": [
+            {
+              "id": "aboutHeader",
+              "type": "aboutHeader",
+              "title": "FocusNote",
+              "versionText": "1.0.0 (1)"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

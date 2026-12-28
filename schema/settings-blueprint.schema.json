@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://settings-ui.dev/schemas/settings-blueprint.v1.schema.json",
+  "title": "SettingsUI Blueprint",
+  "description": "AI-Agent-Native declarative blueprint for macOS 27 (Tahoe) Settings windows built with SettingsUI.",
+  "type": "object",
+  "required": ["schemaVersion", "appName", "tabs"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "appName": {
+      "type": "string",
+      "minLength": 1
+    },
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "width": { "type": "number", "minimum": 720, "maximum": 960, "default": 780 },
+        "height": { "type": "number", "minimum": 480, "maximum": 760, "default": 560 }
+      }
+    },
+    "agentContext": {
+      "type": "string",
+      "description": "Optional global instructions for the implementing AI Agent (e.g. state architecture, persistence layer, frameworks)."
+    },
+    "tabs": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/tab" }
+    }
+  },
+  "$defs": {
+    "badgePreset": {
+      "type": "string",
+      "enum": ["slate", "pink", "indigo", "mint", "blue", "cyan", "orange", "green", "red", "purple"]
+    },
+    "tab": {
+      "type": "object",
+      "required": ["id", "title", "group", "symbol", "badgePreset", "sections"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$" },
+        "title": { "type": "string", "minLength": 1 },
+        "group": { "type": "integer", "minimum": 0, "maximum": 9 },
+        "symbol": { "type": "string", "minLength": 1 },
+        "badgePreset": { "$ref": "#/$defs/badgePreset" },
+        "sections": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/section" }
+        }
+      }
+    },
+    "section": {
+      "type": "object",
+      "required": ["id", "items"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string" },
+        "footer": { "type": "string" },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/item" }
+        }
+      }
+    },
+    "confirmation": {
+      "type": "object",
+      "required": ["title", "confirmLabel"],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "minLength": 1 },
+        "message": { "type": "string" },
+        "confirmLabel": { "type": "string", "minLength": 1 },
+        "destructive": { "type": "boolean", "default": true }
+      }
+    },
+    "sheetToggle": {
+      "type": "object",
+      "required": ["id", "title"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "defaultBool": { "type": "boolean", "default": false },
+        "enabledWhen": { "type": "string" },
+        "bindingKey": { "type": "string" }
+      }
+    },
+    "item": {
+      "type": "object",
+      "required": ["id", "type", "title"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$" },
+        "type": {
+          "type": "string",
+          "enum": [
+            "toggle",
+            "badgedToggle",
+            "segmented",
+            "popup",
+            "detentSlider",
+            "stepSlider",
+            "appearanceCards",
+            "shortcut",
+            "storageBar",
+            "appList",
+            "updateBanner",
+            "actionButton",
+            "linkRow",
+            "aboutHeader"
+          ]
+        },
+        "title": { "type": "string" },
+        "description": { "type": "string", "maxLength": 140 },
+        "enabledWhen": { "type": "string" },
+        "bindingKey": { "type": "string" },
+        "agentNote": { "type": "string" },
+        "defaultBool": { "type": "boolean" },
+        "symbol": { "type": "string" },
+        "badgePreset": { "$ref": "#/$defs/badgePreset" },
+        "options": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "defaultOption": { "type": "string" },
+        "defaultValue": { "type": "number", "minimum": 0, "maximum": 1 },
+        "detent": { "type": "number", "minimum": 0, "maximum": 1 },
+        "shortcutScope": { "type": "string", "enum": ["global", "local"] },
+        "defaultShortcut": { "type": "string" },
+        "buttonLabel": { "type": "string" },
+        "destructive": { "type": "boolean" },
+        "confirmOnDecrease": { "type": "boolean" },
+        "confirmation": { "$ref": "#/$defs/confirmation" },
+        "sheetItems": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/sheetToggle" }
+        },
+        "primaryCategoryLabel": { "type": "string" },
+        "primaryCategoryMB": { "type": "integer", "minimum": 0 },
+        "secondaryCategoryLabel": { "type": "string" },
+        "secondaryCategoryMB": { "type": "integer", "minimum": 0 },
+        "itemCount": { "type": "integer", "minimum": 0 },
+        "sampleApps": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "url": { "type": "string" },
+        "versionText": { "type": "string" }
+      }
+    }
+  }
+}

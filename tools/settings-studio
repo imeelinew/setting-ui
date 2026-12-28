@@ -1,0 +1,2093 @@
+#!/usr/bin/env python3
+"""settings-studio: AI-Agent-Native CLI, MCP server, validator, and SwiftUI scaffolder for SettingsUI.
+
+Zero external dependencies (Python 3 stdlib only).
+
+Subcommands:
+  catalog                          Print supported SettingsUI controls, badge presets, and rules
+  init <path>                      Create a starter settings-ui.json blueprint
+  validate <path>                  Validate a blueprint against schema & SettingsUI guidelines
+  diff <before.json> <after.json>  Compute semantic diff between two blueprints
+  design <path>                    Open native macOS SettingsUI Studio for zero-code visual editing
+  scaffold <path> --out <dir>      Generate clean, compilable Swift 6.4 / macOS 27 SwiftUI code
+  mcp                              Run stdio JSON-RPC 2.0 MCP server for AI coding agents
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+BADGE_PRESETS: dict[str, tuple[tuple[float, float, float], tuple[float, float, float]]] = {
+    "slate": ((0.56, 0.59, 0.64), (0.40, 0.43, 0.48)),
+    "pink": ((1.00, 0.31, 0.60), (0.89, 0.14, 0.45)),
+    "indigo": ((0.48, 0.42, 1.00), (0.34, 0.27, 0.96)),
+    "mint": ((0.15, 0.82, 0.70), (0.04, 0.66, 0.56)),
+    "blue": ((0.17, 0.57, 1.00), (0.00, 0.40, 0.96)),
+    "cyan": ((0.22, 0.78, 0.96), (0.05, 0.62, 0.88)),
+    "orange": ((1.00, 0.62, 0.10), (0.96, 0.45, 0.00)),
+    "green": ((0.30, 0.84, 0.39), (0.12, 0.67, 0.22)),
+    "red": ((1.00, 0.36, 0.32), (0.88, 0.17, 0.14)),
+    "purple": ((0.72, 0.39, 0.96), (0.55, 0.22, 0.84)),
+}
+
+CONTROL_CATALOG: list[dict[str, Any]] = [
+    {"type": "toggle", "component": "SettingsToggleRow", "summary": "Switch row with optional 1-line description"},
+    {"type": "badgedToggle", "component": "SettingsBadgeIcon + Toggle", "summary": "22x22 gradient SF Symbol badge + switch"},
+    {"type": "segmented", "component": "LiquidGlassSegmentedPicker", "summary": "Magnifying-lens segmented control (never stock .segmented)"},
+    {"type": "popup", "component": "Picker(.menu) + optional sheet", "summary": "Pop-up button menu with optional info sheet"},
+    {"type": "detentSlider", "component": "MagneticDetentSlider", "summary": "Continuous Liquid Glass slider with center detent"},
+    {"type": "stepSlider", "component": "GlassStepSlider", "summary": "Discrete stop slider with deferred commit & optional confirmation"},
+    {"type": "appearanceCards", "component": "AppearanceSchemeCard", "summary": "Follow System / Light / Dark preview cards"},
+    {"type": "shortcut", "component": "ShortcutSettingRow", "summary": "AppKit shortcut recorder pill + hover reset button"},
+    {"type": "storageBar", "component": "StorageBreakdownView", "summary": "Segmented capsule capacity bar + legend"},
+    {"type": "appList", "component": "Application List", "summary": "Add/remove macOS applications with LaunchServices icons"},
+    {"type": "updateBanner", "component": "Update Status Card", "summary": "App icon + status badge + Check Now capsule + channel picker"},
+    {"type": "actionButton", "component": "PreferencesRow + Button", "summary": "Standard or destructive button with optional confirmation"},
+    {"type": "linkRow", "component": "Link + arrow.up.right", "summary": "External link row"},
+    {"type": "aboutHeader", "component": "App Icon + Version Header", "summary": "App icon, title, and version string"},
+]
+
+VALID_CONTROL_TYPES = {c["type"] for c in CONTROL_CATALOG}
+TOGGLE_PROVIDER_TYPES = {"toggle", "badgedToggle"}
+ID_PATTERN = re.compile(r"^[a-zA-Z][a-zA-Z0-9_-]*$")
+
+
+# ---------------------------------------------------------------------------
+# Templates
+# ---------------------------------------------------------------------------
+
+def make_template(name: str, app_name: str = "MyApp") -> dict[str, Any]:
+    if name == "minimal":
+        return {
+            "schemaVersion": 1,
+            "appName": app_name,
+            "window": {"width": 780, "height": 560},
+            "tabs": [
+                {
+                    "id": "general",
+                    "title": "General",
+                    "group": 0,
+                    "symbol": "gearshape.fill",
+                    "badgePreset": "slate",
+                    "sections": [
+                        {
+                            "id": "general-main",
+                            "title": "General",
+                            "items": [
+                                {
+                                    "id": "launchAtLogin",
+                                    "type": "toggle",
+                                    "title": "Launch at login",
+                                    "defaultBool": True,
+                                    "bindingKey": "settings.launchAtLogin",
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ],
+        }
+    if name == "menubar":
+        return {
+            "schemaVersion": 1,
+            "appName": app_name,
+            "window": {"width": 780, "height": 560},
+            "agentContext": "Menu bar utility with global hotkey, sound feedback, and privacy exclusions.",
+            "tabs": [
+                {
+                    "id": "general",
+                    "title": "General",
+                    "group": 0,
+                    "symbol": "gearshape.fill",
+                    "badgePreset": "slate",
+                    "sections": [
+                        {
+                            "id": "mb-behavior",
+                            "title": "Behavior",
+                            "items": [
+                                {
+                                    "id": "launchAtLogin",
+                                    "type": "toggle",
+                                    "title": "Start at login",
+                                    "defaultBool": True,
+                                    "bindingKey": "settings.launchAtLogin",
+                                    "agentNote": "Wire to SMAppService.mainApp",
+                                },
+                                {
+                                    "id": "soundEnabled",
+                                    "type": "toggle",
+                                    "title": "Play sound effects",
+                                    "defaultBool": True,
+                                    "bindingKey": "settings.soundEnabled",
+                                },
+                                {
+                                    "id": "soundVolume",
+                                    "type": "detentSlider",
+                                    "title": "Sound Volume",
+                                    "enabledWhen": "soundEnabled",
+                                    "defaultValue": 0.5,
+                                    "detent": 0.5,
+                                    "bindingKey": "settings.soundVolume",
+                                },
+                            ],
+                        }
+                    ],
+                },
+                {
+                    "id": "shortcuts",
+                    "title": "Shortcuts",
+                    "group": 1,
+                    "symbol": "command",
+                    "badgePreset": "indigo",
+                    "sections": [
+                        {
+                            "id": "mb-shortcuts",
+                            "title": "Global",
+                            "items": [
+                                {
+                                    "id": "openPanel",
+                                    "type": "shortcut",
+                                    "title": "Open Quick Panel",
+                                    "shortcutScope": "global",
+                                    "defaultShortcut": "⌥Space",
+                                    "bindingKey": "shortcuts.openPanel",
+                                }
+                            ],
+                        }
+                    ],
+                },
+                {
+                    "id": "privacy",
+                    "title": "Privacy",
+                    "group": 1,
+                    "symbol": "hand.raised.fill",
+                    "badgePreset": "blue",
+                    "sections": [
+                        {
+                            "id": "mb-privacy",
+                            "title": "Ignored Applications",
+                            "footer": "Selected applications are excluded automatically.",
+                            "items": [
+                                {
+                                    "id": "ignoredApps",
+                                    "type": "appList",
+                                    "title": "Ignored Applications",
+                                    "sampleApps": ["com.apple.keychainaccess", "com.apple.Passwords"],
+                                    "bindingKey": "settings.ignoredApps",
+                                }
+                            ],
+                        }
+                    ],
+                },
+            ],
+        }
+    if name == "full":
+        return {
+            "schemaVersion": 1,
+            "appName": app_name,
+            "window": {"width": 780, "height": 560},
+            "agentContext": "Full macOS 27 (Tahoe) SettingsUI kit blueprint.",
+            "tabs": [
+                {
+                    "id": "general",
+                    "title": "General",
+                    "group": 0,
+                    "symbol": "gearshape.fill",
+                    "badgePreset": "slate",
+                    "sections": [
+                        {
+                            "id": "general-updates",
+                            "items": [
+                                {
+                                    "id": "updateBanner",
+                                    "type": "updateBanner",
+                                    "title": "Software Updates",
+                                    "options": ["Stable", "Beta"],
+                                    "defaultOption": "Stable",
+                                    "bindingKey": "settings.updateChannel",
+                                    "sheetItems": [
+                                        {
+                                            "id": "autoCheckUpdates",
+                                            "title": "Automatically check for updates",
+                                            "defaultBool": True,
+                                            "bindingKey": "settings.automaticallyChecksForUpdates",
+                                        },
+                                        {
+                                            "id": "autoDownloadUpdates",
+                                            "title": "Download new updates when available",
+                                            "description": "Installs on next launch",
+                                            "defaultBool": False,
+                                            "enabledWhen": "autoCheckUpdates",
+                                            "bindingKey": "settings.automaticallyDownloadsUpdates",
+                                        },
+                                    ],
+                                }
+                            ],
+                        },
+                        {
+                            "id": "general-toggles",
+                            "title": "Toggles",
+                            "items": [
+                                {"id": "plainToggle", "type": "toggle", "title": "Switch", "defaultBool": False},
+                                {
+                                    "id": "parentToggle",
+                                    "type": "toggle",
+                                    "title": "Described Switch",
+                                    "description": "Controls the dependent switch below",
+                                    "defaultBool": True,
+                                },
+                                {
+                                    "id": "dependentToggle",
+                                    "type": "toggle",
+                                    "title": "Dependent Switch",
+                                    "enabledWhen": "parentToggle",
+                                    "defaultBool": True,
+                                },
+                            ],
+                        },
+                        {
+                            "id": "general-segmented",
+                            "title": "Segmented Control",
+                            "items": [
+                                {
+                                    "id": "segmentOption",
+                                    "type": "segmented",
+                                    "title": "Liquid Glass Lens",
+                                    "options": ["Compact", "Balanced", "Comfortable"],
+                                    "defaultOption": "Compact",
+                                }
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "id": "appearance",
+                    "title": "Appearance",
+                    "group": 0,
+                    "symbol": "paintpalette.fill",
+                    "badgePreset": "pink",
+                    "sections": [
+                        {
+                            "id": "appearance-scheme",
+                            "title": "Color Scheme",
+                            "items": [
+                                {
+                                    "id": "colorScheme",
+                                    "type": "appearanceCards",
+                                    "title": "Color Scheme",
+                                    "defaultOption": "system",
+                                }
+                            ],
+                        },
+                        {
+                            "id": "appearance-slider",
+                            "title": "Detent Slider",
+                            "items": [
+                                {"id": "sliderEnabled", "type": "toggle", "title": "Enabled", "defaultBool": True},
+                                {
+                                    "id": "detentValue",
+                                    "type": "detentSlider",
+                                    "title": "Magnetic Detent",
+                                    "enabledWhen": "sliderEnabled",
+                                    "defaultValue": 0.5,
+                                    "detent": 0.5,
+                                },
+                            ],
+                        },
+                        {
+                            "id": "appearance-badge",
+                            "title": "Badged Row",
+                            "items": [
+                                {
+                                    "id": "badgedToggle",
+                                    "type": "badgedToggle",
+                                    "title": "Gradient Badge",
+                                    "defaultBool": True,
+                                    "symbol": "bell.fill",
+                                    "badgePreset": "orange",
+                                }
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "id": "shortcuts",
+                    "title": "Shortcuts",
+                    "group": 1,
+                    "symbol": "command",
+                    "badgePreset": "indigo",
+                    "sections": [
+                        {
+                            "id": "shortcuts-global",
+                            "title": "Global",
+                            "items": [
+                                {
+                                    "id": "showWindow",
+                                    "type": "shortcut",
+                                    "title": "Global Hotkey",
+                                    "shortcutScope": "global",
+                                    "defaultShortcut": "⌥Space",
+                                }
+                            ],
+                        },
+                        {
+                            "id": "shortcuts-local",
+                            "title": "Local",
+                            "items": [
+                                {
+                                    "id": "quickAction",
+                                    "type": "shortcut",
+                                    "title": "Local Binding",
+                                    "shortcutScope": "local",
+                                    "defaultShortcut": "⌘K",
+                                }
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "id": "storage",
+                    "title": "Storage",
+                    "group": 2,
+                    "symbol": "internaldrive.fill",
+                    "badgePreset": "mint",
+                    "sections": [
+                        {
+                            "id": "storage-bar",
+                            "title": "Capacity Bar",
+                            "items": [
+                                {
+                                    "id": "storageUsage",
+                                    "type": "storageBar",
+                                    "title": "Storage Used",
+                                    "primaryCategoryLabel": "Media",
+                                    "primaryCategoryMB": 148,
+                                    "secondaryCategoryLabel": "Database & Index",
+                                    "secondaryCategoryMB": 42,
+                                    "itemCount": 1284,
+                                }
+                            ],
+                        },
+                        {
+                            "id": "storage-step",
+                            "title": "Step Slider",
+                            "items": [
+                                {
+                                    "id": "retention",
+                                    "type": "stepSlider",
+                                    "title": "Deferred Commit",
+                                    "options": ["1 Day", "1 Week", "1 Month", "3 Months", "1 Year", "Forever"],
+                                    "defaultOption": "3 Months",
+                                    "confirmOnDecrease": True,
+                                    "confirmation": {
+                                        "title": "Reduce retention period?",
+                                        "message": "Entries older than this period will be removed permanently.",
+                                        "confirmLabel": "Delete and Change",
+                                        "destructive": True,
+                                    },
+                                }
+                            ],
+                        },
+                        {
+                            "id": "storage-clear",
+                            "title": "Destructive Action",
+                            "items": [
+                                {
+                                    "id": "clearData",
+                                    "type": "actionButton",
+                                    "title": "Clear Local Data",
+                                    "buttonLabel": "Clear…",
+                                    "destructive": True,
+                                    "confirmation": {
+                                        "title": "Clear local data?",
+                                        "message": "This action cannot be undone.",
+                                        "confirmLabel": "Clear Data",
+                                        "destructive": True,
+                                    },
+                                }
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "id": "privacy",
+                    "title": "Privacy",
+                    "group": 2,
+                    "symbol": "hand.raised.fill",
+                    "badgePreset": "blue",
+                    "sections": [
+                        {
+                            "id": "privacy-apps",
+                            "title": "Application List",
+                            "footer": "Selected applications are excluded automatically.",
+                            "items": [
+                                {
+                                    "id": "ignoredApps",
+                                    "type": "appList",
+                                    "title": "Application List",
+                                    "sampleApps": ["com.apple.keychainaccess", "com.apple.Passwords"],
+                                }
+                            ],
+                        }
+                    ],
+                },
+                {
+                    "id": "about",
+                    "title": "About",
+                    "group": 3,
+                    "symbol": "info.circle.fill",
+                    "badgePreset": "cyan",
+                    "sections": [
+                        {
+                            "id": "about-header",
+                            "items": [
+                                {"id": "appInfo", "type": "aboutHeader", "title": app_name, "versionText": "1.0.0 (1)"}
+                            ],
+                        },
+                        {
+                            "id": "about-links",
+                            "title": "Links",
+                            "items": [
+                                {
+                                    "id": "repoLink",
+                                    "type": "linkRow",
+                                    "title": "External Link",
+                                    "buttonLabel": "example.com/settings-ui",
+                                    "url": "https://example.com/settings-ui",
+                                }
+                            ],
+                        },
+                    ],
+                },
+            ],
+        }
+
+    # default: standard
+    return {
+        "schemaVersion": 1,
+        "appName": app_name,
+        "window": {"width": 780, "height": 560},
+        "agentContext": "Standard macOS 27 settings window.",
+        "tabs": [
+            {
+                "id": "general",
+                "title": "General",
+                "group": 0,
+                "symbol": "gearshape.fill",
+                "badgePreset": "slate",
+                "sections": [
+                    {
+                        "id": "gen-startup",
+                        "title": "Startup",
+                        "items": [
+                            {
+                                "id": "launchAtLogin",
+                                "type": "toggle",
+                                "title": "Launch at login",
+                                "defaultBool": True,
+                                "bindingKey": "settings.launchAtLogin",
+                                "agentNote": "Bind to SMAppService.mainApp.",
+                            },
+                            {
+                                "id": "showMenuBar",
+                                "type": "toggle",
+                                "title": "Show menu bar icon",
+                                "description": "Keep quick controls accessible from the menu bar",
+                                "defaultBool": True,
+                                "bindingKey": "settings.showMenuBarIcon",
+                            },
+                        ],
+                    },
+                    {
+                        "id": "gen-interface",
+                        "title": "Interface",
+                        "items": [
+                            {
+                                "id": "density",
+                                "type": "segmented",
+                                "title": "Density",
+                                "options": ["Compact", "Balanced", "Comfortable"],
+                                "defaultOption": "Balanced",
+                                "bindingKey": "settings.density",
+                            }
+                        ],
+                    },
+                ],
+            },
+            {
+                "id": "appearance",
+                "title": "Appearance",
+                "group": 0,
+                "symbol": "paintpalette.fill",
+                "badgePreset": "pink",
+                "sections": [
+                    {
+                        "id": "app-theme",
+                        "title": "Color Scheme",
+                        "items": [
+                            {
+                                "id": "colorScheme",
+                                "type": "appearanceCards",
+                                "title": "Color Scheme",
+                                "defaultOption": "system",
+                                "bindingKey": "settings.appearance",
+                            }
+                        ],
+                    }
+                ],
+            },
+            {
+                "id": "shortcuts",
+                "title": "Shortcuts",
+                "group": 1,
+                "symbol": "command",
+                "badgePreset": "indigo",
+                "sections": [
+                    {
+                        "id": "sc-global",
+                        "title": "Global",
+                        "items": [
+                            {
+                                "id": "toggleWindow",
+                                "type": "shortcut",
+                                "title": "Toggle Window",
+                                "shortcutScope": "global",
+                                "defaultShortcut": "⌥Space",
+                                "bindingKey": "shortcuts.toggleWindow",
+                            }
+                        ],
+                    }
+                ],
+            },
+            {
+                "id": "about",
+                "title": "About",
+                "group": 2,
+                "symbol": "info.circle.fill",
+                "badgePreset": "cyan",
+                "sections": [
+                    {
+                        "id": "about-main",
+                        "items": [
+                            {"id": "aboutHeader", "type": "aboutHeader", "title": app_name, "versionText": "1.0.0 (1)"}
+                        ],
+                    }
+                ],
+            },
+        ],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Validation
+# ---------------------------------------------------------------------------
+
+def validate_blueprint(bp: dict[str, Any]) -> dict[str, Any]:
+    errors: list[dict[str, Any]] = []
+    warnings: list[dict[str, Any]] = []
+
+    if not isinstance(bp, dict):
+        return {"valid": False, "errors": [{"message": "Blueprint root must be a JSON object."}], "warnings": []}
+
+    if bp.get("schemaVersion") != 1:
+        errors.append({"message": f"Unsupported schemaVersion {bp.get('schemaVersion')!r}; expected 1."})
+
+    app_name = bp.get("appName")
+    if not isinstance(app_name, str) or not app_name.strip():
+        errors.append({"message": "appName must be a non-empty string."})
+
+    window = bp.get("window")
+    if window is not None:
+        w = window.get("width", 780)
+        h = window.get("height", 560)
+        if not (720 <= w <= 960):
+            errors.append({"message": f"window.width ({w}) must be between 720 and 960."})
+        if not (480 <= h <= 760):
+            errors.append({"message": f"window.height ({h}) must be between 480 and 760."})
+
+    tabs = bp.get("tabs")
+    if not isinstance(tabs, list) or len(tabs) == 0:
+        errors.append({"message": "tabs must be a non-empty array."})
+        return {"valid": False, "errors": errors, "warnings": warnings}
+
+    seen_tabs: set[str] = set()
+    seen_items: set[str] = set()
+
+    for tab in tabs:
+        tid = tab.get("id", "")
+        if not isinstance(tid, str) or not ID_PATTERN.match(tid):
+            errors.append({"tabId": tid, "message": f"Invalid tab id {tid!r}."})
+        elif tid in seen_tabs:
+            errors.append({"tabId": tid, "message": f"Duplicate tab id '{tid}'."})
+        else:
+            seen_tabs.add(tid)
+
+        if tab.get("badgePreset") not in BADGE_PRESETS:
+            errors.append({"tabId": tid, "message": f"Unknown badgePreset {tab.get('badgePreset')!r} in tab '{tid}'."})
+
+        sections = tab.get("sections", [])
+        if not isinstance(sections, list):
+            errors.append({"tabId": tid, "message": f"Tab '{tid}' sections must be an array."})
+            continue
+
+        tab_toggles = {
+            item.get("id")
+            for sec in sections
+            for item in sec.get("items", [])
+            if item.get("type") in TOGGLE_PROVIDER_TYPES and isinstance(item.get("id"), str)
+        }
+
+        for sec in sections:
+            for item in sec.get("items", []):
+                iid = item.get("id", "")
+                itype = item.get("type", "")
+                title = item.get("title", "")
+
+                if not isinstance(iid, str) or not ID_PATTERN.match(iid):
+                    errors.append({"tabId": tid, "itemId": iid, "message": f"Invalid item id {iid!r}."})
+                elif iid in seen_items:
+                    errors.append({"tabId": tid, "itemId": iid, "message": f"Duplicate control id '{iid}'."})
+                else:
+                    seen_items.add(iid)
+
+                if itype not in VALID_CONTROL_TYPES:
+                    errors.append({"tabId": tid, "itemId": iid, "message": f"Unknown control type {itype!r}."})
+
+                desc = item.get("description")
+                if isinstance(desc, str) and len(desc) > 95:
+                    warnings.append({
+                        "tabId": tid,
+                        "itemId": iid,
+                        "message": f"'{title}' description exceeds 1-line guidance ({len(desc)} chars).",
+                    })
+
+                dep = item.get("enabledWhen")
+                if dep:
+                    if dep == iid:
+                        errors.append({"tabId": tid, "itemId": iid, "message": f"'{title}' cannot depend on itself."})
+                    elif dep not in tab_toggles:
+                        errors.append({
+                            "tabId": tid,
+                            "itemId": iid,
+                            "message": f"'{title}' references unknown toggle '{dep}' in tab '{tid}'.",
+                        })
+
+                if itype in {"segmented", "stepSlider", "popup"}:
+                    opts = item.get("options") or []
+                    if not isinstance(opts, list) or len(opts) < 2:
+                        errors.append({"tabId": tid, "itemId": iid, "message": f"'{title}' requires at least 2 options."})
+                    elif itype == "segmented" and len(opts) > 5:
+                        warnings.append({
+                            "tabId": tid,
+                            "itemId": iid,
+                            "message": f"'{title}' has {len(opts)} segments; 2-4 fit best in a 780pt window.",
+                        })
+
+    return {
+        "valid": len(errors) == 0,
+        "tabCount": len(tabs),
+        "controlCount": sum(len(sec.get("items", [])) for tab in tabs for sec in tab.get("sections", [])),
+        "errors": errors,
+        "warnings": warnings,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Semantic Diff (Agent-Friendly)
+# ---------------------------------------------------------------------------
+
+def semantic_diff(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
+    before_tabs = {t["id"]: t for t in before.get("tabs", [])}
+    after_tabs = {t["id"]: t for t in after.get("tabs", [])}
+
+    before_items: dict[str, tuple[str, dict[str, Any]]] = {}
+    for t in before.get("tabs", []):
+        for s in t.get("sections", []):
+            for item in s.get("items", []):
+                before_items[item["id"]] = (t["id"], item)
+
+    after_items: dict[str, tuple[str, dict[str, Any]]] = {}
+    for t in after.get("tabs", []):
+        for s in t.get("sections", []):
+            for item in s.get("items", []):
+                after_items[item["id"]] = (t["id"], item)
+
+    added_tabs = [t["id"] for t in after.get("tabs", []) if t["id"] not in before_tabs]
+    removed_tabs = [t["id"] for t in before.get("tabs", []) if t["id"] not in after_tabs]
+    reordered_tabs = [t["id"] for t in before.get("tabs", [])] != [t["id"] for t in after.get("tabs", [])]
+
+    added_items = [
+        {"id": iid, "tabId": tid, "type": item.get("type"), "title": item.get("title")}
+        for iid, (tid, item) in after_items.items()
+        if iid not in before_items
+    ]
+    removed_items = [
+        {"id": iid, "tabId": tid, "type": item.get("type"), "title": item.get("title")}
+        for iid, (tid, item) in before_items.items()
+        if iid not in after_items
+    ]
+    modified_items = []
+    for iid, (tid, a_item) in after_items.items():
+        if iid in before_items:
+            b_tid, b_item = before_items[iid]
+            if b_tid != tid or b_item != a_item:
+                changed_fields = sorted(
+                    k for k in set(b_item.keys()) | set(a_item.keys()) if b_item.get(k) != a_item.get(k)
+                )
+                if b_tid != tid:
+                    changed_fields.insert(0, "tabId")
+                modified_items.append({"id": iid, "tabId": tid, "changedFields": changed_fields})
+
+    return {
+        "changed": before != after,
+        "appChanged": before.get("appName") != after.get("appName")
+        or before.get("window") != after.get("window")
+        or before.get("agentContext") != after.get("agentContext"),
+        "addedTabs": added_tabs,
+        "removedTabs": removed_tabs,
+        "reorderedTabs": reordered_tabs,
+        "addedItems": added_items,
+        "removedItems": removed_items,
+        "modifiedItems": modified_items,
+    }
+
+
+# ---------------------------------------------------------------------------
+# App Locator & Interactive Visual Design Session
+# ---------------------------------------------------------------------------
+
+def locate_studio_binary() -> Path | None:
+    candidates: list[Path] = [Path("/Applications/SettingsUI.app/Contents/MacOS/SettingsUI")]
+    xcode_path_script = REPO_ROOT / "scripts" / "xcode-path.py"
+    if xcode_path_script.exists():
+        for config in ("Release", "Debug"):
+            try:
+                out = subprocess.check_output(
+                    [sys.executable, str(xcode_path_script), config],
+                    text=True,
+                    stderr=subprocess.DEVNULL,
+                ).strip()
+                if out:
+                    candidates.append(Path(out) / "Contents" / "MacOS" / "SettingsUI")
+            except subprocess.CalledProcessError:
+                pass
+    for path in candidates:
+        if path.is_file() and os.access(path, os.X_OK):
+            return path
+    return None
+
+
+def run_design_session(
+    blueprint_path: Path,
+    template: str = "standard",
+    app_name: str = "MyApp",
+    wait: bool = True,
+) -> dict[str, Any]:
+    blueprint_path = blueprint_path.expanduser().resolve()
+    blueprint_path.parent.mkdir(parents=True, exist_ok=True)
+
+    if blueprint_path.exists():
+        before = json.loads(blueprint_path.read_text(encoding="utf-8"))
+    else:
+        before = make_template(template, app_name=app_name)
+        blueprint_path.write_text(json.dumps(before, indent=2) + "\n", encoding="utf-8")
+
+    binary = locate_studio_binary()
+    if binary is None:
+        raise RuntimeError(
+            "SettingsUI.app binary not found. Run `./install.sh` in the kit-setting-ui repository first."
+        )
+
+    if not wait:
+        subprocess.Popen([str(binary), "--design", str(blueprint_path)])
+        return {
+            "status": "launched",
+            "blueprintPath": str(blueprint_path),
+            "validation": validate_blueprint(before),
+        }
+
+    with tempfile.NamedTemporaryFile(prefix="settings-studio-session-", suffix=".json", delete=False) as tf:
+        session_file = Path(tf.name)
+
+    try:
+        subprocess.run(
+            [str(binary), "--design", str(blueprint_path), "--session", str(session_file)],
+            check=False,
+        )
+        session_meta: dict[str, Any] = {"status": "cancelled"}
+        if session_file.exists() and session_file.stat().st_size > 0:
+            session_meta = json.loads(session_file.read_text(encoding="utf-8"))
+        after = json.loads(blueprint_path.read_text(encoding="utf-8"))
+        return {
+            "status": session_meta.get("status", "cancelled"),
+            "blueprintPath": str(blueprint_path),
+            "validation": validate_blueprint(after),
+            "diff": semantic_diff(before, after),
+            "blueprint": after,
+        }
+    finally:
+        session_file.unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------------------
+# Deterministic Swift 6.4 / macOS 27 Scaffolder
+# ---------------------------------------------------------------------------
+
+SWIFT_KEYWORDS = {
+    "associatedtype", "class", "deinit", "enum", "extension", "fileprivate", "func",
+    "import", "init", "inout", "internal", "let", "open", "operator", "private",
+    "precedencegroup", "protocol", "public", "rethrows", "static", "struct",
+    "subscript", "typealias", "var", "break", "case", "catch", "continue", "default",
+    "defer", "do", "else", "fallthrough", "for", "guard", "if", "in", "repeat",
+    "return", "switch", "throw", "where", "while", "as", "Any", "false", "is", "nil",
+    "self", "Self", "super", "throws", "true", "try",
+}
+
+
+def swift_ident(raw: str, pascal: bool = False) -> str:
+    parts = [p for p in re.split(r"[^a-zA-Z0-9]+", raw) if p]
+    if not parts:
+        return "Item" if pascal else "item"
+    if pascal:
+        ident = "".join(p[0].upper() + p[1:] for p in parts)
+    else:
+        ident = parts[0][0].lower() + parts[0][1:] + "".join(p[0].upper() + p[1:] for p in parts[1:])
+    if ident[0].isdigit():
+        ident = ("Item" if pascal else "item") + ident
+    if ident in SWIFT_KEYWORDS:
+        ident = f"`{ident}`"
+    return ident
+
+
+def swift_str(value: str) -> str:
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+    return f'"{escaped}"'
+
+
+def collect_tab_search_terms(tab: dict[str, Any]) -> list[str]:
+    terms: list[str] = []
+    for sec in tab.get("sections", []):
+        if sec.get("title"):
+            terms.append(sec["title"])
+        for item in sec.get("items", []):
+            if item.get("title"):
+                terms.append(item["title"])
+            for opt in item.get("options") or []:
+                terms.append(opt)
+            if item.get("buttonLabel"):
+                terms.append(item["buttonLabel"])
+            for si in item.get("sheetItems") or []:
+                if si.get("title"):
+                    terms.append(si["title"])
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for t in terms:
+        if t and t not in seen:
+            seen.add(t)
+            deduped.append(t)
+    return deduped
+
+
+def generate_settings_tab_swift(bp: dict[str, Any]) -> str:
+    tabs = bp["tabs"]
+    case_names = [swift_ident(t["id"], pascal=False) for t in tabs]
+    lines: list[str] = [
+        "// Generated by settings-studio scaffold from blueprint schema v1.",
+        "import SwiftUI",
+        "",
+        "enum SettingsTab: Int, CaseIterable, Hashable, Identifiable {",
+        f"    case {', '.join(case_names)}",
+        "",
+        "    var id: Int { rawValue }",
+        "",
+        "    var title: String {",
+        "        switch self {",
+    ]
+    for tab, cname in zip(tabs, case_names):
+        lines.append(f"        case .{cname}: return {swift_str(tab['title'])}")
+    lines += [
+        "        }",
+        "    }",
+        "",
+        "    var symbolName: String {",
+        "        switch self {",
+    ]
+    for tab, cname in zip(tabs, case_names):
+        lines.append(f"        case .{cname}: return {swift_str(tab['symbol'])}")
+    lines += [
+        "        }",
+        "    }",
+        "",
+        "    var badgeColors: (top: Color, bottom: Color) {",
+        "        switch self {",
+    ]
+    for tab, cname in zip(tabs, case_names):
+        top, bottom = BADGE_PRESETS[tab["badgePreset"]]
+        lines.append(
+            f"        case .{cname}: return ("
+            f"Color(red: {top[0]:.2f}, green: {top[1]:.2f}, blue: {top[2]:.2f}), "
+            f"Color(red: {bottom[0]:.2f}, green: {bottom[1]:.2f}, blue: {bottom[2]:.2f}))"
+        )
+    lines += [
+        "        }",
+        "    }",
+        "",
+        "    var sidebarGroup: Int {",
+        "        switch self {",
+    ]
+    for tab, cname in zip(tabs, case_names):
+        lines.append(f"        case .{cname}: return {int(tab['group'])}")
+    lines += [
+        "        }",
+        "    }",
+        "",
+        "    var searchableTerms: [String] {",
+        "        switch self {",
+    ]
+    for tab, cname in zip(tabs, case_names):
+        terms = collect_tab_search_terms(tab)
+        term_list = ", ".join(swift_str(t) for t in terms)
+        lines.append(f"        case .{cname}: return [{term_list}]")
+    lines += [
+        "        }",
+        "    }",
+        "",
+        "    func matchedSubtitle(for query: String) -> String? {",
+        "        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)",
+        "        guard !needle.isEmpty else { return nil }",
+        '        if title.localizedCaseInsensitiveContains(needle) { return "" }',
+        "        return searchableTerms.first { $0.localizedCaseInsensitiveContains(needle) }",
+        "    }",
+        "}",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def generate_state_swift(bp: dict[str, Any]) -> str:
+    enum_blocks: list[str] = []
+    prop_lines: list[str] = []
+    action_lines: list[str] = []
+    all_items = [
+        item
+        for tab in bp["tabs"]
+        for sec in tab.get("sections", [])
+        for item in sec.get("items", [])
+    ]
+
+    for item in all_items:
+        iid = item["id"]
+        prop = swift_ident(iid, pascal=False)
+        itype = item["type"]
+        comment_parts = []
+        if item.get("bindingKey"):
+            comment_parts.append(f"Binding: {item['bindingKey']}")
+        if item.get("agentNote"):
+            comment_parts.append(f"TODO(agent): {item['agentNote']}")
+        for c in comment_parts:
+            prop_lines.append(f"    // {c}")
+
+        if itype in {"toggle", "badgedToggle"}:
+            default_val = "true" if item.get("defaultBool", False) else "false"
+            prop_lines.append(f"    var {prop}: Bool = {default_val}")
+        elif itype in {"segmented", "popup", "stepSlider", "updateBanner"}:
+            opts = item.get("options") or ["Option A", "Option B"]
+            enum_name = f"{swift_ident(iid, pascal=True)}Option"
+            used_cases: set[str] = set()
+            case_pairs: list[tuple[str, str]] = []
+            for idx, opt in enumerate(opts):
+                base = swift_ident(opt, pascal=False).strip("`")
+                cname = base
+                n = 2
+                while cname in used_cases:
+                    cname = f"{base}{n}"
+                    n += 1
+                used_cases.add(cname)
+                case_pairs.append((cname, opt))
+            default_opt = item.get("defaultOption") or opts[0]
+            default_case = next((c for c, label in case_pairs if label == default_opt), case_pairs[0][0])
+
+            e_lines = [
+                f"enum {enum_name}: Int, CaseIterable, Hashable, Identifiable {{",
+                f"    case {', '.join(c for c, _ in case_pairs)}",
+                "    var id: Int { rawValue }",
+                "    var title: String {",
+                "        switch self {",
+            ]
+            for c, label in case_pairs:
+                e_lines.append(f"        case .{c}: return {swift_str(label)}")
+            e_lines += ["        }", "    }", "}"]
+            enum_blocks.append("\n".join(e_lines))
+            prop_lines.append(f"    var {prop}: {enum_name} = .{default_case}")
+
+            for si in item.get("sheetItems") or []:
+                sprop = swift_ident(si["id"], pascal=False)
+                sdef = "true" if si.get("defaultBool", False) else "false"
+                if si.get("bindingKey"):
+                    prop_lines.append(f"    // Binding: {si['bindingKey']}")
+                prop_lines.append(f"    var {sprop}: Bool = {sdef}")
+            if itype == "updateBanner":
+                action_lines.append(f"    func checkForUpdates_{prop}() {{")
+                action_lines.append("        // TODO(agent): Connect to app update controller (e.g. Sparkle)")
+                action_lines.append("    }")
+        elif itype == "detentSlider":
+            default_val = float(item.get("defaultValue", item.get("detent", 0.5)))
+            prop_lines.append(f"    var {prop}: Double = {default_val:.3f}")
+        elif itype == "appearanceCards":
+            def_opt = item.get("defaultOption", "system")
+            if def_opt not in {"system", "light", "dark"}:
+                def_opt = "system"
+            prop_lines.append(f"    var {prop}: AppAppearance = .{def_opt} {{")
+            prop_lines.append(f"        didSet {{ {prop}.apply() }}")
+            prop_lines.append("    }")
+        elif itype == "storageBar":
+            p_mb = int(item.get("primaryCategoryMB", 148))
+            s_mb = int(item.get("secondaryCategoryMB", 42))
+            count = int(item.get("itemCount", 1284))
+            prop_lines.append(
+                f"    var {prop} = StorageBreakdown("
+                f"mediaBytes: {p_mb} * 1024 * 1024, "
+                f"databaseBytes: {s_mb} * 1024 * 1024, "
+                f"itemCount: {count})"
+            )
+        elif itype == "appList":
+            sample = ", ".join(swift_str(a) for a in (item.get("sampleApps") or []))
+            prop_lines.append(f"    var {prop}: [String] = [{sample}]")
+        elif itype == "actionButton":
+            action_lines.append(f"    func perform_{prop}() {{")
+            if item.get("agentNote"):
+                action_lines.append(f"        // TODO(agent): {item['agentNote']}")
+            else:
+                action_lines.append(f"        // TODO(agent): Implement '{item['title']}' action")
+            action_lines.append("    }")
+
+    header = [
+        "// Generated by settings-studio scaffold from blueprint schema v1.",
+        "import AppKit",
+        "import Observation",
+        "import SwiftUI",
+        "",
+        "enum AppAppearance: String, CaseIterable, Identifiable {",
+        "    case system",
+        "    case light",
+        "    case dark",
+        "    var id: String { rawValue }",
+        "    var title: String {",
+        "        switch self {",
+        '        case .system: return "Follow System"',
+        '        case .light: return "Light"',
+        '        case .dark: return "Dark"',
+        "        }",
+        "    }",
+        "    @MainActor",
+        "    func apply() {",
+        "        switch self {",
+        "        case .system: NSApp.appearance = nil",
+        "        case .light: NSApp.appearance = NSAppearance(named: .aqua)",
+        "        case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)",
+        "        }",
+        "    }",
+        "}",
+        "",
+        "struct StorageBreakdown: Equatable {",
+        "    let mediaBytes: Int64",
+        "    let databaseBytes: Int64",
+        "    let itemCount: Int",
+        "}",
+        "",
+    ]
+
+    if bp.get("agentContext"):
+        header.insert(1, f"// Agent Context: {bp['agentContext']}")
+
+    body = header + [b + "\n" for b in enum_blocks] + [
+        "@MainActor",
+        "@Observable",
+        "final class AppSettingsState {",
+    ] + prop_lines
+    if action_lines:
+        body.append("")
+        body.extend(action_lines)
+    body.append("}")
+    body.append("")
+    return "\n".join(body)
+
+
+def generate_page_swift(bp: dict[str, Any], tab: dict[str, Any]) -> str:
+    view_name = f"{swift_ident(tab['id'], pascal=True)}SettingsView"
+    sections = tab.get("sections", [])
+    items = [item for sec in sections for item in sec.get("items", [])]
+
+    needs_appkit = any(i["type"] in {"appList", "updateBanner", "aboutHeader"} for i in items)
+    needs_uttype = any(i["type"] == "appList" for i in items)
+
+    state_decls: list[str] = []
+    sheet_modifiers: list[str] = []
+    dialog_modifiers: list[str] = []
+    helper_methods: list[str] = []
+    helper_structs: list[str] = []
+
+    for item in items:
+        iid = item["id"]
+        prop = swift_ident(iid, pascal=False)
+        itype = item["type"]
+        if itype in {"updateBanner", "popup"} and item.get("sheetItems"):
+            state_decls.append(f"    @State private var showSheet_{prop} = false")
+            sheet_struct = f"{swift_ident(iid, pascal=True)}OptionsSheet"
+            sheet_modifiers.append(
+                f"        .sheet(isPresented: $showSheet_{prop}) {{ {sheet_struct}(settings: settings) }}"
+            )
+            rows_code: list[str] = []
+            sheet_items = item.get("sheetItems") or []
+            for idx, si in enumerate(sheet_items):
+                sprop = swift_ident(si["id"], pascal=False)
+                desc_arg = f", description: {swift_str(si['description'])}" if si.get("description") else ""
+                dep = si.get("enabledWhen")
+                dep_prop = swift_ident(dep, pascal=False) if dep else None
+                rows_code.append("                HStack(alignment: .center, spacing: 14) {")
+                rows_code.append(f"                    SettingsRowTitle(title: {swift_str(si['title'])}{desc_arg})")
+                rows_code.append("                    Spacer(minLength: 12)")
+                rows_code.append(f"                    Toggle({swift_str(si['title'])}, isOn: $settings.{sprop})")
+                rows_code.append("                        .labelsHidden()")
+                rows_code.append("                        .toggleStyle(.switch)")
+                if dep_prop:
+                    rows_code.append(f"                        .disabled(!settings.{dep_prop})")
+                rows_code.append("                }")
+                rows_code.append("                .padding(.horizontal, 14)")
+                rows_code.append("                .padding(.vertical, 12)")
+                if dep_prop:
+                    rows_code.append(f"                .opacity(settings.{dep_prop} ? 1 : 0.5)")
+                if idx < len(sheet_items) - 1:
+                    rows_code.append("                Divider().padding(.horizontal, 14)")
+            helper_structs.append(
+                "\n".join(
+                    [
+                        f"private struct {sheet_struct}: View {{",
+                        "    @Bindable var settings: AppSettingsState",
+                        "    @Environment(\\.dismiss) private var dismiss",
+                        "    var body: some View {",
+                        "        VStack(spacing: 0) {",
+                        "            VStack(spacing: 0) {",
+                        *rows_code,
+                        "            }",
+                        "            .padding(18)",
+                        "            Divider()",
+                        "            HStack {",
+                        "                Spacer()",
+                        '                Button("Done") { dismiss() }',
+                        "                    .buttonStyle(.borderedProminent)",
+                        "                    .keyboardShortcut(.defaultAction)",
+                        "            }",
+                        "            .padding(.horizontal, 18)",
+                        "            .padding(.vertical, 12)",
+                        "        }",
+                        "        .frame(width: 436)",
+                        "    }",
+                        "}",
+                    ]
+                )
+            )
+        if itype == "stepSlider" and item.get("confirmOnDecrease") and item.get("confirmation"):
+            enum_name = f"{swift_ident(iid, pascal=True)}Option"
+            conf = item["confirmation"]
+            state_decls.append(f"    @State private var pending_{prop}: {enum_name}?")
+            state_decls.append(f"    @State private var confirming_{prop} = false")
+            role_arg = ", role: .destructive" if conf.get("destructive", True) else ""
+            msg_block = (
+                f"        }} message: {{ _ in Text({swift_str(conf['message'])}) }}"
+                if conf.get("message")
+                else "        }"
+            )
+            dialog_modifiers.append(
+                "\n".join(
+                    [
+                        f"        .confirmationDialog({swift_str(conf['title'])}, isPresented: $confirming_{prop}, titleVisibility: .visible, presenting: pending_{prop}) {{ target in",
+                        f"            Button({swift_str(conf['confirmLabel'])}{role_arg}) {{",
+                        f"                settings.{prop} = target",
+                        f"                pending_{prop} = nil",
+                        "            }",
+                        f'            Button("Cancel", role: .cancel) {{ pending_{prop} = nil }}',
+                        msg_block,
+                    ]
+                )
+            )
+        if itype == "actionButton" and item.get("confirmation"):
+            conf = item["confirmation"]
+            state_decls.append(f"    @State private var confirming_{prop} = false")
+            role_arg = ", role: .destructive" if conf.get("destructive", True) else ""
+            msg_block = (
+                f"        }} message: {{ Text({swift_str(conf['message'])}) }}"
+                if conf.get("message")
+                else "        }"
+            )
+            dialog_modifiers.append(
+                "\n".join(
+                    [
+                        f"        .confirmationDialog({swift_str(conf['title'])}, isPresented: $confirming_{prop}, titleVisibility: .visible) {{",
+                        f"            Button({swift_str(conf['confirmLabel'])}{role_arg}) {{ settings.perform_{prop}() }}",
+                        '            Button("Cancel", role: .cancel) {}',
+                        msg_block,
+                    ]
+                )
+            )
+        if itype == "appList":
+            helper_methods.append(
+                "\n".join(
+                    [
+                        f"    private func addApp_{prop}() {{",
+                        "        let panel = NSOpenPanel()",
+                        "        panel.canChooseFiles = true",
+                        "        panel.canChooseDirectories = false",
+                        "        panel.allowsMultipleSelection = true",
+                        "        panel.allowedContentTypes = [.application]",
+                        '        panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)',
+                        '        panel.prompt = "Add"',
+                        "        guard panel.runModal() == .OK else { return }",
+                        "        for url in panel.urls {",
+                        f"            if let bid = Bundle(url: url)?.bundleIdentifier, !settings.{prop}.contains(bid) {{",
+                        f"                settings.{prop}.append(bid)",
+                        "            }",
+                        "        }",
+                        "    }",
+                    ]
+                )
+            )
+
+    lines: list[str] = ["// Generated by settings-studio scaffold from blueprint schema v1."]
+    if needs_appkit:
+        lines.append("import AppKit")
+    lines.append("import SwiftUI")
+    if needs_uttype:
+        lines.append("import UniformTypeIdentifiers")
+    lines += [
+        "",
+        f"struct {view_name}: View {{",
+        "    @Bindable var settings: AppSettingsState",
+        *state_decls,
+        "",
+        "    var body: some View {",
+        "        PreferencesForm {",
+    ]
+
+    for sec in sections:
+        sec_title = sec.get("title")
+        sec_footer = sec.get("footer")
+        if sec_footer:
+            lines.append("            Section {")
+        elif sec_title:
+            lines.append(f"            Section({swift_str(sec_title)}) {{")
+        else:
+            lines.append("            Section {")
+
+        for item in sec.get("items", []):
+            iid = item["id"]
+            prop = swift_ident(iid, pascal=False)
+            itype = item["type"]
+            title_s = swift_str(item.get("title", ""))
+            desc = item.get("description")
+            desc_param = f", description: {swift_str(desc)}" if desc else ""
+            dep = item.get("enabledWhen")
+            dep_prop = swift_ident(dep, pascal=False) if dep else None
+            dep_mods = (
+                [
+                    f"                .disabled(!settings.{dep_prop})",
+                    f"                .opacity(settings.{dep_prop} ? 1 : 0.5)",
+                ]
+                if dep_prop
+                else []
+            )
+
+            if item.get("agentNote"):
+                lines.append(f"                // TODO(agent): {item['agentNote']}")
+
+            if itype == "toggle":
+                lines.append(f"                SettingsToggleRow(title: {title_s}{desc_param}, isOn: $settings.{prop})")
+                lines.extend(dep_mods)
+            elif itype == "badgedToggle":
+                top, bottom = BADGE_PRESETS[item.get("badgePreset") or "orange"]
+                sym = swift_str(item.get("symbol") or "bell.fill")
+                lines += [
+                    f"                Toggle(isOn: $settings.{prop}) {{",
+                    "                    HStack(spacing: 10) {",
+                    f"                        SettingsBadgeIcon(symbolName: {sym}, topColor: Color(red: {top[0]:.2f}, green: {top[1]:.2f}, blue: {top[2]:.2f}), bottomColor: Color(red: {bottom[0]:.2f}, green: {bottom[1]:.2f}, blue: {bottom[2]:.2f}))",
+                    f"                        SettingsRowTitle(title: {title_s}{desc_param})",
+                    "                    }",
+                    "                }",
+                    "                .toggleStyle(.switch)",
+                    *dep_mods,
+                ]
+            elif itype == "segmented":
+                enum_name = f"{swift_ident(iid, pascal=True)}Option"
+                lines += [
+                    f"                PreferencesRow(label: {title_s}{desc_param}) {{",
+                    f"                    LiquidGlassSegmentedPicker(options: {enum_name}.allCases, selection: $settings.{prop}, labelKey: {{ LocalizedStringKey($0.title) }})",
+                    "                }",
+                    *dep_mods,
+                ]
+            elif itype == "popup":
+                enum_name = f"{swift_ident(iid, pascal=True)}Option"
+                lines += [
+                    f"                PreferencesRow(label: {title_s}{desc_param}) {{",
+                    "                    HStack(spacing: 8) {",
+                    f"                        Picker({title_s}, selection: $settings.{prop}) {{",
+                    f"                            ForEach({enum_name}.allCases) {{ opt in Text(opt.title).tag(opt) }}",
+                    "                        }",
+                    "                        .pickerStyle(.menu)",
+                    "                        .labelsHidden()",
+                    "                        .fixedSize()",
+                ]
+                if item.get("sheetItems"):
+                    lines += [
+                        f"                        Button {{ showSheet_{prop} = true }} label: {{",
+                        '                            Image(systemName: "info.circle").font(.system(size: 15)).foregroundStyle(.secondary)',
+                        "                        }",
+                        "                        .buttonStyle(.plain)",
+                    ]
+                lines += ["                    }", "                }", *dep_mods]
+            elif itype == "detentSlider":
+                detent = float(item.get("detent", 0.5))
+                lines += [
+                    f"                PreferencesRow(label: {title_s}{desc_param}) {{",
+                    f"                    MagneticDetentSlider(value: $settings.{prop}, detent: {detent:.3f})",
+                    "                }",
+                    *dep_mods,
+                ]
+            elif itype == "stepSlider":
+                enum_name = f"{swift_ident(iid, pascal=True)}Option"
+                if item.get("confirmOnDecrease") and item.get("confirmation"):
+                    lines += [
+                        f"                PreferencesRow(label: {title_s}{desc_param}) {{",
+                        f"                    GlassStepSlider(options: {enum_name}.allCases, selection: pending_{prop} ?? settings.{prop}, title: {{ LocalizedStringKey($0.title) }}) {{ target in",
+                        f"                        if target.rawValue < settings.{prop}.rawValue {{",
+                        f"                            pending_{prop} = target",
+                        f"                            confirming_{prop} = true",
+                        "                        } else {",
+                        f"                            settings.{prop} = target",
+                        "                        }",
+                        "                    }",
+                        "                }",
+                        *dep_mods,
+                    ]
+                else:
+                    lines += [
+                        f"                PreferencesRow(label: {title_s}{desc_param}) {{",
+                        f"                    GlassStepSlider(options: {enum_name}.allCases, selection: settings.{prop}, title: {{ LocalizedStringKey($0.title) }}) {{ settings.{prop} = $0 }}",
+                        "                }",
+                        *dep_mods,
+                    ]
+            elif itype == "appearanceCards":
+                lines += [
+                    "                HStack(spacing: 16) {",
+                    "                    ForEach(AppAppearance.allCases) { option in",
+                    f"                        AppearanceSchemeCard(appearance: option, isSelected: settings.{prop} == option) {{",
+                    f"                            settings.{prop} = option",
+                    "                        }",
+                    "                    }",
+                    "                }",
+                    "                .padding(.vertical, 4)",
+                ]
+            elif itype == "shortcut":
+                slot_case = swift_ident(iid, pascal=False)
+                lines.append(f"                ShortcutSettingRow(label: {title_s}{desc_param}, shortcut: .{slot_case})")
+            elif itype == "storageBar":
+                lines.append(f"                StorageBreakdownView(breakdown: settings.{prop})")
+            elif itype == "appList":
+                lines += [
+                    f"                if settings.{prop}.isEmpty {{",
+                    '                    Text("No applications").font(.system(size: 12.5)).foregroundStyle(.secondary)',
+                    "                } else {",
+                    f"                    ForEach(settings.{prop}, id: \\.self) {{ bundleID in",
+                    "                        HStack(spacing: 10) {",
+                    "                            let appURL = AppIconCache.applicationURL(forBundleIdentifier: bundleID)",
+                    "                            Image(nsImage: appURL.map { AppIconCache.icon(forFile: $0.path) } ?? NSWorkspace.shared.icon(for: .applicationBundle))",
+                    "                                .resizable()",
+                    "                                .frame(width: 22, height: 22)",
+                    "                            Text(appURL.map { FileManager.default.displayName(atPath: $0.path) } ?? bundleID)",
+                    "                                .lineLimit(1)",
+                    "                            Spacer(minLength: 12)",
+                    f"                            Button {{ settings.{prop}.removeAll {{ $0 == bundleID }} }} label: {{",
+                    '                                Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)',
+                    "                            }",
+                    "                            .buttonStyle(.plain)",
+                    "                        }",
+                    "                    }",
+                    "                }",
+                    f"                Button(action: addApp_{prop}) {{",
+                    '                    Label("Add Application…", systemImage: "plus")',
+                    "                }",
+                    "                .buttonStyle(.borderless)",
+                ]
+            elif itype == "updateBanner":
+                enum_name = f"{swift_ident(iid, pascal=True)}Option"
+                app_name_s = swift_str(bp["appName"])
+                lines += [
+                    "                VStack(spacing: 0) {",
+                    "                    HStack(spacing: 10) {",
+                    "                        Image(nsImage: NSApp.applicationIconImage).resizable().interpolation(.high).frame(width: 40, height: 40)",
+                    "                        VStack(alignment: .leading, spacing: 2) {",
+                    f'                            Text("\\({app_name_s}) is up to date").font(.system(size: 13.5, weight: .semibold))',
+                    '                            Text("Last checked just now").font(.system(size: 11.5)).foregroundStyle(.secondary)',
+                    "                        }",
+                    "                        Spacer(minLength: 10)",
+                    f'                        Button("Check Now") {{ settings.checkForUpdates_{prop}() }}',
+                    "                            .buttonStyle(.bordered).buttonBorderShape(.capsule)",
+                    "                    }",
+                    "                    .padding(.bottom, 8)",
+                    "                    Divider()",
+                    "                    HStack(spacing: 8) {",
+                    '                        Text("Release Channel").font(.system(size: 13))',
+                    "                        Spacer(minLength: 10)",
+                    f'                        Picker("Release Channel", selection: $settings.{prop}) {{',
+                    f"                            ForEach({enum_name}.allCases) {{ ch in Text(ch.title).tag(ch) }}",
+                    "                        }",
+                    "                        .pickerStyle(.menu).labelsHidden().fixedSize()",
+                ]
+                if item.get("sheetItems"):
+                    lines += [
+                        f"                        Button {{ showSheet_{prop} = true }} label: {{",
+                        '                            Image(systemName: "info.circle").font(.system(size: 15)).foregroundStyle(.secondary)',
+                        "                        }",
+                        "                        .buttonStyle(.plain)",
+                    ]
+                lines += ["                    }", "                    .padding(.top, 8)", "                }"]
+            elif itype == "actionButton":
+                btn_label = swift_str(item.get("buttonLabel") or "Run…")
+                action_expr = f"confirming_{prop} = true" if item.get("confirmation") else f"settings.perform_{prop}()"
+                lines += [
+                    f"                PreferencesRow(label: {title_s}{desc_param}) {{",
+                    f"                    Button({btn_label}) {{ {action_expr} }}",
+                ]
+                if item.get("destructive"):
+                    lines.append("                        .foregroundStyle(.red)")
+                lines += ["                }", *dep_mods]
+            elif itype == "linkRow":
+                url_s = swift_str(item.get("url") or "https://example.com")
+                lbl_s = swift_str(item.get("buttonLabel") or item.get("url") or "Open")
+                lines += [
+                    "                HStack {",
+                    f"                    SettingsRowTitle(title: {title_s}{desc_param})",
+                    "                    Spacer()",
+                    f"                    if let url = URL(string: {url_s}) {{",
+                    "                        Link(destination: url) {",
+                    "                            HStack(spacing: 4) {",
+                    f"                                Text({lbl_s})",
+                    '                                Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .medium))',
+                    "                            }",
+                    "                        }",
+                    "                    }",
+                    "                }",
+                ]
+            elif itype == "aboutHeader":
+                title_display = swift_str(item.get("title") or bp["appName"])
+                version_s = swift_str(item.get("versionText") or "1.0.0 (1)")
+                lines += [
+                    "                HStack(alignment: .center, spacing: 14) {",
+                    "                    Image(nsImage: NSApp.applicationIconImage).resizable().interpolation(.high).frame(width: 56, height: 56)",
+                    "                    VStack(alignment: .leading, spacing: 2.5) {",
+                    f"                        Text({title_display}).font(.title2.weight(.semibold))",
+                    f'                        Text("Version \\({version_s})").font(.system(size: 12)).foregroundStyle(.secondary)',
+                    "                    }",
+                    "                    Spacer(minLength: 0)",
+                    "                }",
+                ]
+
+        if sec_footer:
+            lines.append("            } header: {")
+            if sec_title:
+                lines.append(f"                Text({swift_str(sec_title)})")
+            lines.append("            } footer: {")
+            lines.append(f"                Text({swift_str(sec_footer)})")
+            lines.append("            }")
+        else:
+            lines.append("            }")
+
+    lines.append("        }")
+    lines.extend(sheet_modifiers)
+    lines.extend(dialog_modifiers)
+    lines.append("    }")
+    if helper_methods:
+        lines.append("")
+        lines.extend(helper_methods)
+    lines.append("}")
+    if helper_structs:
+        lines.append("")
+        lines.extend(helper_structs)
+    lines.append("")
+    return "\n".join(lines)
+
+
+def generate_window_controller_swift(bp: dict[str, Any]) -> str:
+    tabs = bp["tabs"]
+    first_case = swift_ident(tabs[0]["id"], pascal=False)
+    win_w = int(bp.get("window", {}).get("width", 780))
+    win_h = int(bp.get("window", {}).get("height", 560))
+
+    switch_lines = []
+    for tab in tabs:
+        cname = swift_ident(tab["id"], pascal=False)
+        vname = f"{swift_ident(tab['id'], pascal=True)}SettingsView"
+        switch_lines.append(f"        case .{cname}: {vname}(settings: settings)")
+
+    return "\n".join(
+        [
+            "// Generated by settings-studio scaffold from blueprint schema v1.",
+            "import AppKit",
+            "import Carbon.HIToolbox",
+            "import Observation",
+            "import SwiftUI",
+            "",
+            "@MainActor",
+            "@Observable",
+            "final class SettingsNavigationModel {",
+            f"    var selectedTab: SettingsTab = .{first_case}",
+            '    var searchQuery: String = ""',
+            "    private var backStack: [SettingsTab] = []",
+            "    private var forwardStack: [SettingsTab] = []",
+            "    var canGoBack: Bool { !backStack.isEmpty }",
+            "    var canGoForward: Bool { !forwardStack.isEmpty }",
+            "",
+            "    func select(_ tab: SettingsTab, recordHistory: Bool = true) {",
+            "        guard tab != selectedTab else { return }",
+            "        if recordHistory { backStack.append(selectedTab); forwardStack.removeAll() }",
+            "        selectedTab = tab",
+            "    }",
+            "    func goBack() {",
+            "        guard let prev = backStack.popLast() else { return }",
+            "        forwardStack.append(selectedTab); selectedTab = prev",
+            "    }",
+            "    func goForward() {",
+            "        guard let next = forwardStack.popLast() else { return }",
+            "        backStack.append(selectedTab); selectedTab = next",
+            "    }",
+            "}",
+            "",
+            "@MainActor",
+            "final class SettingsWindowController: NSObject, NSWindowDelegate {",
+            f"    static let defaultSize = NSSize(width: {win_w}, height: {win_h})",
+            "    static let minWindowSize = NSSize(width: 720, height: 480)",
+            "    static let maxWindowSize = NSSize(width: 960, height: 760)",
+            "",
+            "    private let settings: AppSettingsState",
+            "    private let navigation = SettingsNavigationModel()",
+            "    private var window: NSWindow?",
+            "",
+            "    init(settings: AppSettingsState) {",
+            "        self.settings = settings",
+            "        super.init()",
+            "    }",
+            "",
+            "    func show(tab: SettingsTab? = nil) {",
+            "        if window == nil { makeWindow() }",
+            "        if let tab { navigation.select(tab, recordHistory: false); navigation.searchQuery = \"\" }",
+            "        guard let window else { return }",
+            "        lockSidebar(in: window)",
+            "        window.title = navigation.selectedTab.title",
+            "        NSApp.activate(ignoringOtherApps: true)",
+            "        window.makeKeyAndOrderFront(nil)",
+            "    }",
+            "",
+            "    private func makeWindow() {",
+            "        let hosting = NSHostingController(rootView: GeneratedSettingsRootView(navigation: navigation, settings: settings))",
+            "        hosting.sizingOptions = []",
+            "        let window = GeneratedSettingsWindow(contentViewController: hosting)",
+            "        window.delegate = self",
+            "        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]",
+            "        window.toolbarStyle = .unified",
+            "        window.titleVisibility = .visible",
+            "        window.setContentSize(Self.defaultSize)",
+            "        window.minSize = Self.minWindowSize",
+            "        window.maxSize = Self.maxWindowSize",
+            "        window.collectionBehavior = [.fullScreenNone, .fullScreenDisallowsTiling]",
+            "        window.standardWindowButton(.zoomButton)?.isEnabled = false",
+            "        window.isReleasedWhenClosed = false",
+            "        window.center()",
+            "        self.window = window",
+            "    }",
+            "",
+            "    func windowDidResize(_ notification: Notification) {",
+            "        if let win = notification.object as? NSWindow { lockSidebar(in: win) }",
+            "    }",
+            "",
+            "    private func lockSidebar(in window: NSWindow) {",
+            "        guard let rootVC = window.contentViewController else { return }",
+            "        func visit(_ vc: NSViewController) {",
+            "            if let splitVC = vc as? NSSplitViewController, let sidebarItem = splitVC.splitViewItems.first {",
+            "                sidebarItem.canCollapse = false",
+            "                sidebarItem.canCollapseFromWindowResize = false",
+            "                sidebarItem.minimumThickness = 212",
+            "                sidebarItem.maximumThickness = 248",
+            "                if splitVC.splitViewItems.count > 1 { splitVC.splitViewItems[1].minimumThickness = 500 }",
+            "            }",
+            "            for child in vc.children { visit(child) }",
+            "        }",
+            "        visit(rootVC)",
+            "    }",
+            "}",
+            "",
+            "private struct GeneratedSettingsRootView: View {",
+            "    @Bindable var navigation: SettingsNavigationModel",
+            "    @Bindable var settings: AppSettingsState",
+            "",
+            "    var body: some View {",
+            "        NavigationSplitView(columnVisibility: .constant(.all)) {",
+            "            sidebar",
+            "                .frame(minWidth: 212)",
+            "                .navigationSplitViewColumnWidth(min: 212, ideal: 218, max: 248)",
+            "                .toolbar(removing: .sidebarToggle)",
+            "        } detail: {",
+            "            detailContent",
+            "                .frame(maxWidth: .infinity, maxHeight: .infinity)",
+            "                .navigationTitle(navigation.selectedTab.title)",
+            "                .toolbar {",
+            "                    ToolbarItemGroup(placement: .navigation) {",
+            '                        Button { navigation.goBack() } label: { Image(systemName: "chevron.left") }.disabled(!navigation.canGoBack)',
+            '                        Button { navigation.goForward() } label: { Image(systemName: "chevron.right") }.disabled(!navigation.canGoForward)',
+            "                    }",
+            "                }",
+            "        }",
+            "        .navigationSplitViewStyle(.balanced)",
+            "    }",
+            "",
+            "    private var sidebar: some View {",
+            "        let query = navigation.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)",
+            "        let matchedTabs: [(tab: SettingsTab, subtitle: String?)] = SettingsTab.allCases.compactMap { tab in",
+            "            if query.isEmpty { return (tab, nil) }",
+            "            guard let sub = tab.matchedSubtitle(for: query) else { return nil }",
+            "            return (tab, sub.isEmpty ? nil : sub)",
+            "        }",
+            "        let grouped = Dictionary(grouping: matchedTabs, by: { $0.tab.sidebarGroup }).sorted { $0.key < $1.key }.map(\\.value)",
+            "        return VStack(spacing: 0) {",
+            "            HStack(spacing: 6) {",
+            '                Image(systemName: "magnifyingglass").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.secondary)',
+            '                TextField("Search Settings", text: $navigation.searchQuery).textFieldStyle(.plain).font(.system(size: 12.5))',
+            "            }",
+            "            .padding(.horizontal, 10).frame(height: 28)",
+            "            .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.065)))",
+            "            .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 12)",
+            "            ScrollView(.vertical, showsIndicators: false) {",
+            "                VStack(alignment: .leading, spacing: 2) {",
+            "                    ForEach(Array(grouped.enumerated()), id: \\.offset) { groupIdx, entries in",
+            "                        if groupIdx > 0 { Spacer().frame(height: 12) }",
+            "                        ForEach(entries, id: \\.tab.id) { entry in",
+            "                            Button { navigation.select(entry.tab) } label: {",
+            "                                HStack(spacing: 9) {",
+            "                                    SettingsBadgeIcon(symbolName: entry.tab.symbolName, topColor: entry.tab.badgeColors.top, bottomColor: entry.tab.badgeColors.bottom, symbolSize: 11.5)",
+            "                                    VStack(alignment: .leading, spacing: 1) {",
+            "                                        Text(entry.tab.title).font(.system(size: 13, weight: navigation.selectedTab == entry.tab ? .medium : .regular)).lineLimit(1)",
+            "                                        if let sub = entry.subtitle { Text(sub).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1) }",
+            "                                    }",
+            "                                    Spacer(minLength: 0)",
+            "                                }",
+            "                                .padding(.horizontal, 8).padding(.vertical, 5).frame(minHeight: 32)",
+            "                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(navigation.selectedTab == entry.tab ? Color.primary.opacity(0.085) : Color.clear))",
+            "                            }",
+            "                            .buttonStyle(.plain)",
+            "                        }",
+            "                    }",
+            "                }",
+            "                .padding(.horizontal, 10).padding(.bottom, 14)",
+            "            }",
+            "        }",
+            "    }",
+            "",
+            "    @ViewBuilder",
+            "    private var detailContent: some View {",
+            "        switch navigation.selectedTab {",
+            *switch_lines,
+            "        }",
+            "    }",
+            "}",
+            "",
+            "private final class GeneratedSettingsWindow: NSWindow {",
+            "    override func toggleFullScreen(_ sender: Any?) {}",
+            "    override func zoom(_ sender: Any?) {}",
+            "    override func performZoom(_ sender: Any?) {}",
+            "    override func performKeyEquivalent(with event: NSEvent) -> Bool {",
+            "        if ShortcutRecorderControl.activeRecorder != nil { return false }",
+            "        let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])",
+            "        if mods == .command, event.keyCode == UInt16(kVK_ANSI_W) { performClose(nil); return true }",
+            "        return super.performKeyEquivalent(with: event)",
+            "    }",
+            "}",
+            "",
+        ]
+    )
+
+
+def patch_shortcut_recorder_slots(source_text: str, bp: dict[str, Any]) -> str:
+    shortcut_items = [
+        item
+        for tab in bp["tabs"]
+        for sec in tab.get("sections", [])
+        for item in sec.get("items", [])
+        if item.get("type") == "shortcut"
+    ]
+    if not shortcut_items:
+        return source_text
+
+    cases = [swift_ident(item["id"], pascal=False) for item in shortcut_items]
+    global_cases = [swift_ident(item["id"], pascal=False) for item in shortcut_items if item.get("shortcutScope", "global") == "global"]
+
+    case_block = "\n".join(f"    case {c}" for c in cases)
+    if global_cases:
+        is_global_expr = " || ".join(f"self == .{c}" for c in global_cases)
+    else:
+        is_global_expr = "false"
+
+    default_cases = []
+    for item, cname in zip(shortcut_items, cases):
+        scope = item.get("shortcutScope", "global")
+        if scope == "global":
+            default_cases.append(f"        case .{cname}: AppShortcut(keyCode: kVK_Space, modifiers: [.option])")
+        else:
+            default_cases.append(f"        case .{cname}: AppShortcut(keyCode: kVK_ANSI_K, modifiers: [.command])")
+    default_block = "\n".join(default_cases)
+
+    patched = re.sub(
+        r"enum AppShortcutSlot: String, CaseIterable, Identifiable \{\n\s+case showWindow\n\s+case quickAction\n\n\s+var id: String \{ rawValue \}\n\s+var isGlobal: Bool \{ self == \.showWindow \}",
+        f"enum AppShortcutSlot: String, CaseIterable, Identifiable {{\n{case_block}\n\n    var id: String {{ rawValue }}\n    var isGlobal: Bool {{ {is_global_expr} }}",
+        source_text,
+        count=1,
+    )
+    patched = re.sub(
+        r"var defaultShortcut: AppShortcut\? \{\n\s+switch self \{\n\s+case \.showWindow:[^\n]+\n\s+case \.quickAction:[^\n]+\n\s+\}\n\s+\}",
+        f"var defaultShortcut: AppShortcut? {{\n        switch self {{\n{default_block}\n        }}\n    }}",
+        patched,
+        count=1,
+    )
+    return patched
+
+
+def scaffold_swift(bp: dict[str, Any], out_dir: Path, include_kit: bool = False) -> dict[str, Any]:
+    val = validate_blueprint(bp)
+    if not val["valid"]:
+        raise ValueError(f"Blueprint validation failed: {json.dumps(val['errors'])}")
+
+    out_dir = out_dir.expanduser().resolve()
+    pages_dir = out_dir / "Pages"
+    pages_dir.mkdir(parents=True, exist_ok=True)
+    generated_files: list[str] = []
+
+    tab_file = out_dir / "SettingsTab.swift"
+    tab_file.write_text(generate_settings_tab_swift(bp), encoding="utf-8")
+    generated_files.append(str(tab_file))
+
+    state_file = out_dir / "SettingsState.swift"
+    state_file.write_text(generate_state_swift(bp), encoding="utf-8")
+    generated_files.append(str(state_file))
+
+    win_file = out_dir / "SettingsWindowController.swift"
+    win_file.write_text(generate_window_controller_swift(bp), encoding="utf-8")
+    generated_files.append(str(win_file))
+
+    for tab in bp["tabs"]:
+        page_file = pages_dir / f"{swift_ident(tab['id'], pascal=True)}SettingsView.swift"
+        page_file.write_text(generate_page_swift(bp, tab), encoding="utf-8")
+        generated_files.append(str(page_file))
+
+    if include_kit:
+        controls_out = out_dir / "Controls"
+        controls_out.mkdir(parents=True, exist_ok=True)
+        src_controls = REPO_ROOT / "SettingsUI" / "Controls"
+        for swift_file in sorted(src_controls.glob("*.swift")):
+            dest = controls_out / swift_file.name
+            text = swift_file.read_text(encoding="utf-8")
+            if swift_file.name == "ShortcutRecorder.swift":
+                text = patch_shortcut_recorder_slots(text, bp)
+            dest.write_text(text, encoding="utf-8")
+            generated_files.append(str(dest))
+
+        icon_cache_src = REPO_ROOT / "SettingsUI" / "State" / "AppIconCache.swift"
+        if icon_cache_src.exists():
+            icon_cache_dst = controls_out / "AppIconCache.swift"
+            shutil.copy2(icon_cache_src, icon_cache_dst)
+            generated_files.append(str(icon_cache_dst))
+
+    return {
+        "outDir": str(out_dir),
+        "includeKit": include_kit,
+        "generatedFiles": generated_files,
+        "validation": val,
+    }
+
+
+# ---------------------------------------------------------------------------
+# MCP Stdio JSON-RPC 2.0 Server (Zero Dependencies)
+# ---------------------------------------------------------------------------
+
+MCP_TOOLS: list[dict[str, Any]] = [
+    {
+        "name": "list_settings_controls",
+        "description": "Return the complete catalog of SettingsUI macOS 27 controls, badge color presets, and schema rules.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "create_blueprint_template",
+        "description": "Create a starter SettingsUI blueprint JSON file on disk from a preset template (minimal, standard, menubar, full).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["path"],
+            "properties": {
+                "path": {"type": "string", "description": "Destination path for the settings-ui.json blueprint"},
+                "template": {"type": "string", "enum": ["minimal", "standard", "menubar", "full"], "default": "standard"},
+                "appName": {"type": "string", "default": "MyApp"},
+            },
+        },
+    },
+    {
+        "name": "validate_settings_blueprint",
+        "description": "Validate a SettingsUI blueprint JSON file or inline blueprint object against schema and UX rules.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path to a settings-ui.json file"},
+                "blueprint": {"type": "object", "description": "Inline blueprint JSON object"},
+            },
+        },
+    },
+    {
+        "name": "design_settings_ui",
+        "description": "Launch the native macOS SettingsUI Visual Studio so the human can drag-and-drop and polish the settings layout in real macOS Tahoe UI. Blocks until the human clicks 'Send to Agent' and returns the updated blueprint JSON and semantic diff.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["path"],
+            "properties": {
+                "path": {"type": "string", "description": "Path to settings-ui.json (created automatically if missing)"},
+                "template": {"type": "string", "enum": ["minimal", "standard", "menubar", "full"], "default": "standard"},
+                "appName": {"type": "string", "default": "MyApp"},
+                "wait": {"type": "boolean", "default": True},
+            },
+        },
+    },
+    {
+        "name": "scaffold_settings_swift",
+        "description": "Deterministically generate clean, compilable Swift 6.4 / macOS 27 SwiftUI code from a validated settings-ui.json blueprint.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["path", "outDir"],
+            "properties": {
+                "path": {"type": "string", "description": "Path to settings-ui.json"},
+                "outDir": {"type": "string", "description": "Directory where Swift files will be written"},
+                "includeKit": {"type": "boolean", "default": True, "description": "Also bundle SettingsUI/Controls/ so the directory is drop-in compilable"},
+            },
+        },
+    },
+]
+
+
+def handle_mcp_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
+    if name == "list_settings_controls":
+        return {
+            "schemaVersion": 1,
+            "controls": CONTROL_CATALOG,
+            "badgePresets": list(BADGE_PRESETS.keys()),
+            "windowBounds": {"default": [780, 560], "min": [720, 480], "max": [960, 760]},
+        }
+    if name == "create_blueprint_template":
+        dest = Path(args["path"]).expanduser().resolve()
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        bp = make_template(args.get("template", "standard"), app_name=args.get("appName", "MyApp"))
+        dest.write_text(json.dumps(bp, indent=2) + "\n", encoding="utf-8")
+        return {"path": str(dest), "blueprint": bp, "validation": validate_blueprint(bp)}
+    if name == "validate_settings_blueprint":
+        if "blueprint" in args and args["blueprint"] is not None:
+            bp = args["blueprint"]
+        elif "path" in args and args["path"]:
+            bp = json.loads(Path(args["path"]).expanduser().read_text(encoding="utf-8"))
+        else:
+            raise ValueError("Provide either 'path' or 'blueprint'.")
+        return validate_blueprint(bp)
+    if name == "design_settings_ui":
+        return run_design_session(
+            blueprint_path=Path(args["path"]),
+            template=args.get("template", "standard"),
+            app_name=args.get("appName", "MyApp"),
+            wait=bool(args.get("wait", True)),
+        )
+    if name == "scaffold_settings_swift":
+        bp = json.loads(Path(args["path"]).expanduser().read_text(encoding="utf-8"))
+        return scaffold_swift(
+            bp,
+            out_dir=Path(args["outDir"]),
+            include_kit=bool(args.get("includeKit", True)),
+        )
+    raise ValueError(f"Unknown MCP tool: {name}")
+
+
+def run_mcp_server() -> int:
+    for raw_line in sys.stdin:
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+
+        req_id = req.get("id")
+        method = req.get("method", "")
+        params = req.get("params") or {}
+
+        if method == "notifications/initialized" or req_id is None:
+            continue
+
+        response: dict[str, Any]
+        try:
+            if method == "initialize":
+                response = {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "protocolVersion": "2024-11-05",
+                        "capabilities": {"tools": {}},
+                        "serverInfo": {"name": "settings-studio", "version": "1.0.0"},
+                    },
+                }
+            elif method == "tools/list":
+                response = {"jsonrpc": "2.0", "id": req_id, "result": {"tools": MCP_TOOLS}}
+            elif method == "tools/call":
+                tool_name = params.get("name", "")
+                tool_args = params.get("arguments") or {}
+                result_obj = handle_mcp_tool(tool_name, tool_args)
+                response = {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "content": [{"type": "text", "text": json.dumps(result_obj, indent=2)}],
+                        "isError": False,
+                    },
+                }
+            elif method == "ping":
+                response = {"jsonrpc": "2.0", "id": req_id, "result": {}}
+            else:
+                response = {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {"code": -32601, "message": f"Method not found: {method}"},
+                }
+        except Exception as exc:
+            if method == "tools/call":
+                response = {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "content": [{"type": "text", "text": f"Error: {exc}"}],
+                        "isError": True,
+                    },
+                }
+            else:
+                response = {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {"code": -32000, "message": str(exc)},
+                }
+
+        sys.stdout.write(json.dumps(response) + "\n")
+        sys.stdout.flush()
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# CLI Entry Point
+# ---------------------------------------------------------------------------
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="settings-studio", description="AI-Agent-Native SettingsUI Blueprint CLI & MCP")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_cat = sub.add_parser("catalog", help="List supported controls and badge presets")
+    p_cat.add_argument("--json", action="store_true", dest="as_json")
+
+    p_init = sub.add_parser("init", help="Create a starter settings-ui.json blueprint")
+    p_init.add_argument("path", type=Path)
+    p_init.add_argument("--template", choices=("minimal", "standard", "menubar", "full"), default="standard")
+    p_init.add_argument("--app-name", default="MyApp")
+
+    p_val = sub.add_parser("validate", help="Validate a settings-ui.json blueprint")
+    p_val.add_argument("path", type=Path)
+    p_val.add_argument("--json", action="store_true", dest="as_json")
+
+    p_diff = sub.add_parser("diff", help="Compute semantic diff between two blueprints")
+    p_diff.add_argument("before", type=Path)
+    p_diff.add_argument("after", type=Path)
+
+    p_design = sub.add_parser("design", help="Open native macOS Visual Studio to edit a blueprint")
+    p_design.add_argument("path", type=Path)
+    p_design.add_argument("--template", choices=("minimal", "standard", "menubar", "full"), default="standard")
+    p_design.add_argument("--app-name", default="MyApp")
+    p_design.add_argument("--no-wait", action="store_true")
+
+    p_scaf = sub.add_parser("scaffold", help="Generate compilable Swift 6.4 SwiftUI code from a blueprint")
+    p_scaf.add_argument("path", type=Path)
+    p_scaf.add_argument("--out", type=Path, required=True)
+    p_scaf.add_argument("--include-kit", action="store_true")
+
+    sub.add_parser("mcp", help="Start stdio JSON-RPC 2.0 MCP server")
+
+    args = parser.parse_args(argv)
+
+    if args.command == "catalog":
+        payload = {
+            "schemaVersion": 1,
+            "controls": CONTROL_CATALOG,
+            "badgePresets": list(BADGE_PRESETS.keys()),
+        }
+        print(json.dumps(payload, indent=2))
+        return 0
+
+    if args.command == "init":
+        dest = args.path.expanduser().resolve()
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        bp = make_template(args.template, app_name=args.app_name)
+        dest.write_text(json.dumps(bp, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps({"created": str(dest), "validation": validate_blueprint(bp)}, indent=2))
+        return 0
+
+    if args.command == "validate":
+        bp = json.loads(args.path.expanduser().read_text(encoding="utf-8"))
+        res = validate_blueprint(bp)
+        print(json.dumps(res, indent=2))
+        return 0 if res["valid"] else 1
+
+    if args.command == "diff":
+        b = json.loads(args.before.expanduser().read_text(encoding="utf-8"))
+        a = json.loads(args.after.expanduser().read_text(encoding="utf-8"))
+        print(json.dumps(semantic_diff(b, a), indent=2))
+        return 0
+
+    if args.command == "design":
+        res = run_design_session(
+            blueprint_path=args.path,
+            template=args.template,
+            app_name=args.app_name,
+            wait=not args.no_wait,
+        )
+        print(json.dumps(res, indent=2))
+        return 0 if res["status"] in {"applied", "launched"} else 2
+
+    if args.command == "scaffold":
+        bp = json.loads(args.path.expanduser().read_text(encoding="utf-8"))
+        res = scaffold_swift(bp, out_dir=args.out, include_kit=args.include_kit)
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.command == "mcp":
+        return run_mcp_server()
+
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
