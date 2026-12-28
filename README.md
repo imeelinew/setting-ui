@@ -26,18 +26,24 @@ Regenerate `SettingsUI.xcodeproj` after editing `project.yml`:
 xcodegen generate
 ```
 
-## Blueprint Studio (Zero-Code Visual Designer & AI-Agent-Native Loop)
+## Blueprint Studio (MyGo Visual Designer & AI-Agent-Native Loop)
 
-`SettingsUI.app` includes **SettingsUI Studio** — a native macOS 27 drag-and-drop designer backed by the real Tahoe Liquid Glass controls and a canonical `settings-ui.json` Blueprint IR:
+`studio/` is **SettingsUI Studio** — a lightweight desktop visual designer built with [MyGo](https://mygo.run) (pure Go 1.27 backend + Vite/TypeScript Web frontend with auto-generated typed Go↔TS bindings in `src/mygo.ts`):
 
-- **Drag & Drop Visual Canvas**: Drag controls from the palette, reorder tabs/sections/rows, configure badge gradients, SF Symbols, conditional `enabledWhen` dependencies, confirmation dialogs, and AI Agent binding notes (`bindingKey`, `agentNote`).
-- **Instant Live Preview (`⌘P`)**: Toggle between `Design` and `Preview` to test real `LiquidGlassSegmentedPicker` physics, `MagneticDetentSlider` haptics, sidebar search, and Light/Dark appearance cards.
+```sh
+cd studio
+bun run dev      # live reload desktop studio
+bun run build    # package SettingsUI Studio.app (+ dmg)
+```
+
+- **Zero-Code Drag & Drop Canvas**: Drag any of the 14 `SettingsUI` controls from the palette, reorder tabs/sections/rows, pick badge gradients & SF Symbols, wire `enabledWhen` dependencies, and annotate `bindingKey` + `agentNote` instructions for your AI Agent.
+- **Instant Live Preview (`⌘P`)**: Toggle between `Design` and `Preview` to test Liquid Glass segmented controls, magnetic detent sliders, step slider confirmation dialogs, live shortcut capture, sidebar search, and Light/Dark appearance cards.
 - **Human-in-the-Loop AI Agent CLI & MCP**:
   ```sh
   # 1. Validate a blueprint
   ./tools/settings-studio validate examples/standard-app.settings-ui.json
 
-  # 2. Launch native Visual Studio from an Agent (blocks until user clicks "Send to Agent")
+  # 2. Launch SettingsUI Studio from an Agent (blocks until user clicks "Send to Agent")
   ./tools/settings-studio design ./settings-ui.json
 
   # 3. Deterministically scaffold compilable Swift 6.4 / macOS 27 SwiftUI code
@@ -66,8 +72,8 @@ cp -R skills/macos-settings-ui ~/.agents/skills/
 
 | Path | Contents |
 | --- | --- |
-| `SettingsUI/App/SettingsUIApp.swift` | `NSApplication` entry point, CLI `--design` / `--session` / `--showcase` routing |
-| `SettingsUI/App/ApplicationMenu.swift` | Menu bar (App, File, Edit, Studio, Window, Help) |
+| `SettingsUI/App/SettingsUIApp.swift` | `NSApplication` entry point, hotkey registration |
+| `SettingsUI/App/ApplicationMenu.swift` | Menu bar (App, File, Edit, Window, Help) |
 | `SettingsUI/Shell/SettingsWindowController.swift` | `NSWindow` chrome, `NSSplitViewController` lock, history toolbar, sidebar search |
 | `SettingsUI/Shell/SettingsTab.swift` | Tabs, sidebar groups, badge gradients, search terms |
 | `SettingsUI/Controls/SettingsForm.swift` | `PreferencesForm`, `DisableScrollBounce`, row views, `SettingsBadgeIcon`, `ArrowCursorOverlay` |
@@ -76,7 +82,7 @@ cp -R skills/macos-settings-ui ~/.agents/skills/
 | `SettingsUI/Controls/AppearanceSchemeCard.swift` | System / Light / Dark preview cards |
 | `SettingsUI/Controls/StorageBreakdownView.swift` | Segmented capsule bar and legend |
 | `SettingsUI/Controls/ShortcutRecorder.swift` | `AppShortcut`, Carbon `GlobalHotkeyManager`, AppKit recorder pill, reset row |
-| `SettingsUI/Studio/` | Blueprint IR models, presets, live renderer, drag-and-drop Studio UI, Agent handoff |
+| `studio/` | MyGo desktop visual designer (Go backend + Vite/TypeScript Tahoe Studio UI) |
 | `schema/settings-blueprint.schema.json` | JSON Schema for `settings-ui.json` (v1) |
 | `tools/settings-studio` | Zero-dependency Agent CLI, validator, semantic diff, Swift scaffolder, and stdio MCP server |
 | `examples/standard-app.settings-ui.json` | Example Blueprint IR file |

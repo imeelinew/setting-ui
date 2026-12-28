@@ -769,20 +769,12 @@ def semantic_diff(before: dict[str, Any], after: dict[str, Any]) -> dict[str, An
 # ---------------------------------------------------------------------------
 
 def locate_studio_binary() -> Path | None:
-    candidates: list[Path] = [Path("/Applications/SettingsUI.app/Contents/MacOS/SettingsUI")]
-    xcode_path_script = REPO_ROOT / "scripts" / "xcode-path.py"
-    if xcode_path_script.exists():
-        for config in ("Release", "Debug"):
-            try:
-                out = subprocess.check_output(
-                    [sys.executable, str(xcode_path_script), config],
-                    text=True,
-                    stderr=subprocess.DEVNULL,
-                ).strip()
-                if out:
-                    candidates.append(Path(out) / "Contents" / "MacOS" / "SettingsUI")
-            except subprocess.CalledProcessError:
-                pass
+    candidates: list[Path] = [
+        Path("/Applications/SettingsUI Studio.app/Contents/MacOS/SettingsUI Studio"),
+        REPO_ROOT / "studio" / "build" / "darwin-arm64" / "SettingsUI Studio.app" / "Contents" / "MacOS" / "SettingsUI Studio",
+        REPO_ROOT / "studio" / "build" / "darwin-universal" / "SettingsUI Studio.app" / "Contents" / "MacOS" / "SettingsUI Studio",
+        REPO_ROOT / "studio" / "build" / "darwin-amd64" / "SettingsUI Studio.app" / "Contents" / "MacOS" / "SettingsUI Studio",
+    ]
     for path in candidates:
         if path.is_file() and os.access(path, os.X_OK):
             return path
@@ -807,7 +799,7 @@ def run_design_session(
     binary = locate_studio_binary()
     if binary is None:
         raise RuntimeError(
-            "SettingsUI.app binary not found. Run `./install.sh` in the kit-setting-ui repository first."
+            "SettingsUI Studio.app binary not found. Run `cd studio && bun run build` first."
         )
 
     if not wait:

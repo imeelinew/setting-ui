@@ -9,16 +9,11 @@
 /* Begin PBXBuildFile section */
 		0ACA905ED28E5E9F658F9231 /* GeneralSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C155C991137CF4F288BA866 /* GeneralSettingsView.swift */; };
 		15624DD29FDA6CA2B60A57A7 /* SettingsWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A56B31499781FAE2CF74EE75 /* SettingsWindowController.swift */; };
-		1C17DF2800B191CC90BDF5B4 /* StudioHandoffSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0CDF01BB8ED9D46BAD585BC /* StudioHandoffSheet.swift */; };
 		1D479B0F56B2AA60C18CD492 /* SettingsUIApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF77658569588EA666528B91 /* SettingsUIApp.swift */; };
 		258040068787AD39729BF10B /* LiquidGlassSliders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 599D7B392ED0450A3E5A9174 /* LiquidGlassSliders.swift */; };
-		32E9788DF9E435B9F78E18BC /* BlueprintCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F1EBB3EB14BACF26C6E3444 /* BlueprintCanvasView.swift */; };
 		365561D8A21572F77ACCAEEE /* AppearanceSchemeCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E1587E9310A69F909BFA924 /* AppearanceSchemeCard.swift */; };
 		3EF3991C128419FC5D20A265 /* StorageSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27F80046DED863C8F5A70C98 /* StorageSettingsView.swift */; };
-		49B6F84A8064A7CA28E16481 /* StudioWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 683667C38D9AB679604F9B41 /* StudioWindowController.swift */; };
-		4B3853022661EC8C8D7EF832 /* StudioPaletteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 098C96AA1219DF48CEE5A421 /* StudioPaletteView.swift */; };
 		644529112F5B37D868AC77FA /* SettingsForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B6A2895B9A4A4ABF8691CD0 /* SettingsForm.swift */; };
-		66C8ECF9D85B023FE8482E5F /* StudioWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 134212F8CB2F721EA2B9DC56 /* StudioWindowView.swift */; };
 		6942357A5F24AEDF9CF1E61D /* SettingsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1142AFC652A35F5C0407E4AB /* SettingsTab.swift */; };
 		6EFED8967E50F88C923208F9 /* StorageBreakdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E63C5B91B3B9E5D67F481BC9 /* StorageBreakdownView.swift */; };
 		71C4168864CF049DCD7B906D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7A6AEE79AEB1CAB86457D485 /* Assets.xcassets */; };
@@ -27,35 +22,22 @@
 		AB1DAA24392C9587A6C8371F /* ShortcutRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B12D1DB4A28FAD46A6ACAC86 /* ShortcutRecorder.swift */; };
 		B19A35FC5BC4D8EB5A6E139E /* LiquidGlassSegmentedPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EF07A9C0765B1C6AA163CD4 /* LiquidGlassSegmentedPicker.swift */; };
 		BEA0EB165CFB417220C5488A /* ApplicationMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC8477F934758EB8C28B589C /* ApplicationMenu.swift */; };
-		CB753DF0220C9255111EC2D3 /* StudioInspectorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 390BA1B680B71EA1A4B48DCC /* StudioInspectorView.swift */; };
 		CD7D93A491A1A6304BBBB1FB /* AboutSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0437E13CEDDF700A3ABC2EA9 /* AboutSettingsView.swift */; };
-		D58667863BAF17D2A469A7EE /* StudioStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 737E75D57354242F84DF6280 /* StudioStore.swift */; };
-		DB183ABCE2BDBD88E373C8A2 /* BlueprintPresets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62ADB2A598B7F66C4272FADC /* BlueprintPresets.swift */; };
 		E424E8E191E3689053F8CF32 /* DemoSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A376F55381547590C941E22C /* DemoSettings.swift */; };
 		E4E5BFE16F5625F22549F70B /* PrivacySettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21B78A91BCD806573AD6925 /* PrivacySettingsView.swift */; };
 		F7197ED41F75477F3B25062D /* ShortcutsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A320B6305C6B244FB32EDA37 /* ShortcutsSettingsView.swift */; };
-		FD80EDB730E52B94E199E99A /* BlueprintModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F0072858E34CA4F995135FA /* BlueprintModel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		0437E13CEDDF700A3ABC2EA9 /* AboutSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutSettingsView.swift; sourceTree = "<group>"; };
-		098C96AA1219DF48CEE5A421 /* StudioPaletteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioPaletteView.swift; sourceTree = "<group>"; };
-		0F0072858E34CA4F995135FA /* BlueprintModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlueprintModel.swift; sourceTree = "<group>"; };
 		1142AFC652A35F5C0407E4AB /* SettingsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsTab.swift; sourceTree = "<group>"; };
-		134212F8CB2F721EA2B9DC56 /* StudioWindowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioWindowView.swift; sourceTree = "<group>"; };
-		1F1EBB3EB14BACF26C6E3444 /* BlueprintCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlueprintCanvasView.swift; sourceTree = "<group>"; };
 		27F80046DED863C8F5A70C98 /* StorageSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageSettingsView.swift; sourceTree = "<group>"; };
-		390BA1B680B71EA1A4B48DCC /* StudioInspectorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioInspectorView.swift; sourceTree = "<group>"; };
 		4C155C991137CF4F288BA866 /* GeneralSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneralSettingsView.swift; sourceTree = "<group>"; };
 		599D7B392ED0450A3E5A9174 /* LiquidGlassSliders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiquidGlassSliders.swift; sourceTree = "<group>"; };
-		62ADB2A598B7F66C4272FADC /* BlueprintPresets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlueprintPresets.swift; sourceTree = "<group>"; };
-		683667C38D9AB679604F9B41 /* StudioWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioWindowController.swift; sourceTree = "<group>"; };
-		737E75D57354242F84DF6280 /* StudioStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioStore.swift; sourceTree = "<group>"; };
 		7A6AEE79AEB1CAB86457D485 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		7B6A2895B9A4A4ABF8691CD0 /* SettingsForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsForm.swift; sourceTree = "<group>"; };
 		7E1587E9310A69F909BFA924 /* AppearanceSchemeCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceSchemeCard.swift; sourceTree = "<group>"; };
 		9EF07A9C0765B1C6AA163CD4 /* LiquidGlassSegmentedPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiquidGlassSegmentedPicker.swift; sourceTree = "<group>"; };
-		A0CDF01BB8ED9D46BAD585BC /* StudioHandoffSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioHandoffSheet.swift; sourceTree = "<group>"; };
 		A320B6305C6B244FB32EDA37 /* ShortcutsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsSettingsView.swift; sourceTree = "<group>"; };
 		A376F55381547590C941E22C /* DemoSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoSettings.swift; sourceTree = "<group>"; };
 		A56B31499781FAE2CF74EE75 /* SettingsWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindowController.swift; sourceTree = "<group>"; };
@@ -98,22 +80,6 @@
 			);
 			sourceTree = "<group>";
 		};
-		27F0EE85C9C7969544352010 /* Studio */ = {
-			isa = PBXGroup;
-			children = (
-				1F1EBB3EB14BACF26C6E3444 /* BlueprintCanvasView.swift */,
-				0F0072858E34CA4F995135FA /* BlueprintModel.swift */,
-				62ADB2A598B7F66C4272FADC /* BlueprintPresets.swift */,
-				A0CDF01BB8ED9D46BAD585BC /* StudioHandoffSheet.swift */,
-				390BA1B680B71EA1A4B48DCC /* StudioInspectorView.swift */,
-				098C96AA1219DF48CEE5A421 /* StudioPaletteView.swift */,
-				737E75D57354242F84DF6280 /* StudioStore.swift */,
-				683667C38D9AB679604F9B41 /* StudioWindowController.swift */,
-				134212F8CB2F721EA2B9DC56 /* StudioWindowView.swift */,
-			);
-			path = Studio;
-			sourceTree = "<group>";
-		};
 		6180A1542667E073A8E05763 /* Products */ = {
 			isa = PBXGroup;
 			children = (
@@ -133,7 +99,6 @@
 				B253CFB6ED5E343EDD7D3B76 /* Pages */,
 				151412FCA801F7B23F6ED8AB /* Shell */,
 				0825F625E54C070AC8BD4938 /* State */,
-				27F0EE85C9C7969544352010 /* Studio */,
 			);
 			path = SettingsUI;
 			sourceTree = "<group>";
@@ -249,9 +214,6 @@
 				365561D8A21572F77ACCAEEE /* AppearanceSchemeCard.swift in Sources */,
 				A0A5CDA1ABBA4FA56280AFDE /* AppearanceSettingsView.swift in Sources */,
 				BEA0EB165CFB417220C5488A /* ApplicationMenu.swift in Sources */,
-				32E9788DF9E435B9F78E18BC /* BlueprintCanvasView.swift in Sources */,
-				FD80EDB730E52B94E199E99A /* BlueprintModel.swift in Sources */,
-				DB183ABCE2BDBD88E373C8A2 /* BlueprintPresets.swift in Sources */,
 				E424E8E191E3689053F8CF32 /* DemoSettings.swift in Sources */,
 				0ACA905ED28E5E9F658F9231 /* GeneralSettingsView.swift in Sources */,
 				B19A35FC5BC4D8EB5A6E139E /* LiquidGlassSegmentedPicker.swift in Sources */,
@@ -265,12 +227,6 @@
 				F7197ED41F75477F3B25062D /* ShortcutsSettingsView.swift in Sources */,
 				6EFED8967E50F88C923208F9 /* StorageBreakdownView.swift in Sources */,
 				3EF3991C128419FC5D20A265 /* StorageSettingsView.swift in Sources */,
-				1C17DF2800B191CC90BDF5B4 /* StudioHandoffSheet.swift in Sources */,
-				CB753DF0220C9255111EC2D3 /* StudioInspectorView.swift in Sources */,
-				4B3853022661EC8C8D7EF832 /* StudioPaletteView.swift in Sources */,
-				D58667863BAF17D2A469A7EE /* StudioStore.swift in Sources */,
-				49B6F84A8064A7CA28E16481 /* StudioWindowController.swift in Sources */,
-				66C8ECF9D85B023FE8482E5F /* StudioWindowView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

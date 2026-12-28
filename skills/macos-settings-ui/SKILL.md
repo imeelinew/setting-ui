@@ -72,7 +72,7 @@ Instead of describing settings layouts back-and-forth in prose, use the structur
 | `AppearanceSchemeCard` | `SettingsUI/Controls/AppearanceSchemeCard.swift` |
 | `StorageBreakdownView` | `SettingsUI/Controls/StorageBreakdownView.swift` |
 | `AppShortcut`, `GlobalHotkeyManager`, `ShortcutRecorderControl`, `ShortcutSettingRow` | `SettingsUI/Controls/ShortcutRecorder.swift` |
-| Blueprint Studio (visual drag-and-drop designer + live renderer) | `SettingsUI/Studio/` |
+| Blueprint Studio (MyGo visual drag-and-drop designer) | `studio/` |
 | Blueprint JSON Schema | `schema/settings-blueprint.schema.json` |
 | Agent CLI, validator, Swift scaffolder, and stdio MCP server | `tools/settings-studio` |
 | Menu bar | `SettingsUI/App/ApplicationMenu.swift` |
