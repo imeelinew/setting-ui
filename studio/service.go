@@ -305,7 +305,7 @@ func (s *StudioService) writeBlueprintToPath(bp SettingsBlueprint, path string) 
 }
 
 // ExportSwift lets the user pick a folder and deterministically scaffolds compilable Swift 6.4 SwiftUI files.
-func (s *StudioService) ExportSwift(ctx context.Context, bp SettingsBlueprint, includeKit bool) (ExportSwiftResult, error) {
+func (s *StudioService) ExportSwift(ctx context.Context, bp SettingsBlueprint, includeControls bool) (ExportSwiftResult, error) {
 	val := ValidateBlueprint(bp)
 	if !val.Valid {
 		return ExportSwiftResult{}, errors.New("请先修复校验错误，再导出 Swift 代码")
@@ -346,8 +346,8 @@ func (s *StudioService) ExportSwift(ctx context.Context, bp SettingsBlueprint, i
 	}
 
 	args := []string{"scaffold", tmpPath, "--out", outDir}
-	if includeKit {
-		args = append(args, "--include-kit")
+	if includeControls {
+		args = append(args, "--include-controls")
 	}
 	out, err := exec.CommandContext(ctx, cliPath, args...).CombinedOutput()
 	if err != nil {

@@ -198,7 +198,7 @@ def make_template(name: str, app_name: str = "MyApp") -> dict[str, Any]:
             "schemaVersion": 1,
             "appName": app_name,
             "window": {"width": 780, "height": 560},
-            "agentContext": "Full macOS 27 (Tahoe) SettingsUI kit blueprint.",
+            "agentContext": "Full macOS 27 (Tahoe) SettingsUI blueprint.",
             "tabs": [
                 {
                     "id": "general",
@@ -1762,7 +1762,7 @@ def patch_shortcut_recorder_slots(source_text: str, bp: dict[str, Any]) -> str:
     return patched
 
 
-def scaffold_swift(bp: dict[str, Any], out_dir: Path, include_kit: bool = False) -> dict[str, Any]:
+def scaffold_swift(bp: dict[str, Any], out_dir: Path, include_controls: bool = False) -> dict[str, Any]:
     val = validate_blueprint(bp)
     if not val["valid"]:
         raise ValueError(f"Blueprint validation failed: {json.dumps(val['errors'])}")
@@ -1789,7 +1789,7 @@ def scaffold_swift(bp: dict[str, Any], out_dir: Path, include_kit: bool = False)
         page_file.write_text(generate_page_swift(bp, tab), encoding="utf-8")
         generated_files.append(str(page_file))
 
-    if include_kit:
+    if include_controls:
         controls_out = out_dir / "Controls"
         controls_out.mkdir(parents=True, exist_ok=True)
         src_controls = REPO_ROOT / "SettingsUI" / "Controls"
@@ -1809,7 +1809,7 @@ def scaffold_swift(bp: dict[str, Any], out_dir: Path, include_kit: bool = False)
 
     return {
         "outDir": str(out_dir),
-        "includeKit": include_kit,
+        "includeControls": include_controls,
         "generatedFiles": generated_files,
         "validation": val,
     }
@@ -1872,7 +1872,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "path": {"type": "string", "description": "Path to settings-ui.json"},
                 "outDir": {"type": "string", "description": "Directory where Swift files will be written"},
-                "includeKit": {"type": "boolean", "default": True, "description": "Also bundle SettingsUI/Controls/ so the directory is drop-in compilable"},
+                "includeControls": {"type": "boolean", "default": True, "description": "Also bundle SettingsUI/Controls/ so the directory is drop-in compilable"},
             },
         },
     },
@@ -1913,7 +1913,7 @@ def handle_mcp_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return scaffold_swift(
             bp,
             out_dir=Path(args["outDir"]),
-            include_kit=bool(args.get("includeKit", True)),
+            include_controls=bool(args.get("includeControls", True)),
         )
     raise ValueError(f"Unknown MCP tool: {name}")
 
@@ -2024,7 +2024,7 @@ def main(argv: list[str] | None = None) -> int:
     p_scaf = sub.add_parser("scaffold", help="Generate compilable Swift 6.4 SwiftUI code from a blueprint")
     p_scaf.add_argument("path", type=Path)
     p_scaf.add_argument("--out", type=Path, required=True)
-    p_scaf.add_argument("--include-kit", action="store_true")
+    p_scaf.add_argument("--include-controls", action="store_true")
 
     sub.add_parser("mcp", help="Start stdio JSON-RPC 2.0 MCP server")
 
@@ -2071,7 +2071,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "scaffold":
         bp = json.loads(args.path.expanduser().read_text(encoding="utf-8"))
-        res = scaffold_swift(bp, out_dir=args.out, include_kit=args.include_kit)
+        res = scaffold_swift(bp, out_dir=args.out, include_controls=args.include_controls)
         print(json.dumps(res, indent=2))
         return 0
 

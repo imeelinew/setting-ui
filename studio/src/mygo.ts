@@ -146,7 +146,7 @@ export const StudioService = {
   /** CopyText copies text to the native OS clipboard. */
   copyText: bind<[string], void>("StudioService.CopyText", (text: string) => [text]),
   /** ExportSwift lets the user pick a folder and deterministically scaffolds compilable Swift 6.4 SwiftUI files. */
-  exportSwift: bind<[SettingsBlueprint, boolean], ExportSwiftResult>("StudioService.ExportSwift", (bp: SettingsBlueprint, includeKit: boolean) => [bp, includeKit]),
+  exportSwift: bind<[SettingsBlueprint, boolean], ExportSwiftResult>("StudioService.ExportSwift", (bp: SettingsBlueprint, includeControls: boolean) => [bp, includeControls]),
   /** HandoffPrompt builds a self-contained AI Agent prompt containing the blueprint JSON. */
   handoffPrompt: bind<[SettingsBlueprint, string], string>("StudioService.HandoffPrompt", (bp: SettingsBlueprint, filePath: string) => [bp, filePath]),
   /** InitialState returns the startup blueprint, active path, and session mode. */

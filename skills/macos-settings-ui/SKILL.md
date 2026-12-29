@@ -56,7 +56,7 @@ Instead of describing settings layouts back-and-forth in prose, use the structur
      `./tools/settings-studio design ./settings-ui.json`
    - MCP Server (`./tools/settings-studio mcp`): exposes `list_settings_controls`, `create_blueprint_template`, `validate_settings_blueprint`, `design_settings_ui`, and `scaffold_settings_swift`.
 4. **Scaffold deterministic Swift 6.4 code**:
-   `./tools/settings-studio scaffold ./settings-ui.json --out ./Sources/Settings --include-kit`
+   `./tools/settings-studio scaffold ./settings-ui.json --out ./Sources/Settings --include-controls`
    Generates `SettingsTab.swift` (with exact RGB badge gradients and auto-indexed `searchableTerms`), `SettingsState.swift`, `SettingsWindowController.swift`, `Pages/*.swift`, and bundles `SettingsUI/Controls/`.
 5. **Wire real app logic**: Replace the generated `// TODO(agent): ...` comments and `bindingKey` properties with the target app's actual `@Observable` store, `UserDefaults`, Sparkle updater, or `SMAppService`.
 

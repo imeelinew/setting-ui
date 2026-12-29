@@ -47,7 +47,7 @@ bun run build    # package SettingsUI Studio.app (+ dmg)
   ./tools/settings-studio design ./settings-ui.json
 
   # 3. Deterministically scaffold compilable Swift 6.4 / macOS 27 SwiftUI code
-  ./tools/settings-studio scaffold ./settings-ui.json --out ./GeneratedSettings --include-kit
+  ./tools/settings-studio scaffold ./settings-ui.json --out ./GeneratedSettings --include-controls
 
   # 4. Run stdio MCP server (for Claude Code, Codex, Cursor, Antigravity, etc.)
   ./tools/settings-studio mcp
