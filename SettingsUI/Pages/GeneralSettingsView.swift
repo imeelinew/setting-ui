@@ -6,8 +6,6 @@ struct GeneralSettingsView: View {
     @State private var showUpdateOptionsSheet = false
     @State private var statusNow = Date()
 
-    private static let releaseNotesURL = URL(string: "https://example.com/settings-ui/releases")!
-
     var body: some View {
         PreferencesForm {
             Section {
@@ -228,7 +226,7 @@ struct GeneralSettingsView: View {
                     .font(.system(size: 11.5))
                     .foregroundStyle(.tertiary)
 
-                Link(destination: Self.releaseNotesURL) {
+                Link(destination: SettingsUIApp.repositoryURL.appending(path: "releases")) {
                     HStack(spacing: 2) {
                         Text("Release Notes")
                         Image(systemName: "arrow.up.right")

@@ -2,8 +2,6 @@ import AppKit
 import SwiftUI
 
 struct AboutSettingsView: View {
-    private static let repositoryURL = URL(string: "https://example.com/settings-ui")!
-
     private var appName: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "SettingsUI"
     }
@@ -39,9 +37,9 @@ struct AboutSettingsView: View {
                 HStack {
                     Text("External Link")
                     Spacer()
-                    Link(destination: Self.repositoryURL) {
+                    Link(destination: SettingsUIApp.repositoryURL) {
                         HStack(spacing: 4) {
-                            Text("example.com/settings-ui")
+                            Text("github.com/imeelinew/setting-ui")
                             Image(systemName: "arrow.up.right")
                                 .font(.system(size: 11, weight: .medium))
                         }

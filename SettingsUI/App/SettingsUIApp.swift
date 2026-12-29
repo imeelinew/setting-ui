@@ -2,6 +2,7 @@ import AppKit
 
 @main
 enum SettingsUIApp {
+    static let repositoryURL = URL(string: "https://github.com/imeelinew/setting-ui")!
     @MainActor private static let delegate = AppDelegate()
 
     @MainActor

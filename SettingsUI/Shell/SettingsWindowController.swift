@@ -76,7 +76,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         hosting.sizingOptions = []
 
         // Hosting SwiftUI NavigationSplitView + .toolbar inside NSHostingController as
-        // contentViewController enables authentic macOS Tahoe window chrome: inset traffic
+        // contentViewController enables native macOS window chrome: inset traffic
         // lights, floating Liquid Glass sidebar, and native Liquid Glass toolbar pills.
         let window = SettingsWindow(contentViewController: hosting)
         window.delegate = self

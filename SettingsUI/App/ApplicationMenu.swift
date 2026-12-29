@@ -4,8 +4,6 @@ import AppKit
 /// support full application, file, edit, window, and help responder chains.
 @MainActor
 final class ApplicationMenu: NSObject {
-    private static let repositoryURL = URL(string: "https://example.com/settings-ui")!
-
     private let onShowSettings: (SettingsTab) -> Void
     private let onCheckForUpdates: () -> Void
 
@@ -19,12 +17,6 @@ final class ApplicationMenu: NSObject {
     }
 
     func install() {
-        func hideAutoIcon(_ item: NSMenuItem) {
-            if #available(macOS 27.0, *) {
-                item.preferredImageVisibility = .hidden
-            }
-        }
-
         @discardableResult
         func add(
             _ title: String, action: Selector?, key: String? = nil, to menu: NSMenu,
@@ -33,7 +25,7 @@ final class ApplicationMenu: NSObject {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: key ?? "")
             item.target = target
             item.keyEquivalentModifierMask = modifiers
-            hideAutoIcon(item)
+            item.preferredImageVisibility = .hidden
             menu.addItem(item)
             return item
         }
@@ -106,5 +98,5 @@ final class ApplicationMenu: NSObject {
     @objc private func about(_ sender: Any?) { onShowSettings(.about) }
     @objc private func checkForUpdates(_ sender: Any?) { onCheckForUpdates() }
     @objc private func openSettings(_ sender: Any?) { onShowSettings(.general) }
-    @objc private func openRepository(_ sender: Any?) { NSWorkspace.shared.open(Self.repositoryURL) }
+    @objc private func openRepository(_ sender: Any?) { NSWorkspace.shared.open(SettingsUIApp.repositoryURL) }
 }
