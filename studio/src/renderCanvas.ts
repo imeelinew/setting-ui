@@ -259,13 +259,6 @@ function renderItemWrapperHTML(
   const isEnabled = isDesign ? true : store.isItemEnabledInPreview(item, tab);
   const controlHTML = renderControlHTML(store, item, isEnabled);
 
-  const agentStrip =
-    isDesign && item.agentNote
-      ? `<div class="mac-agent-meta-strip">
-           <span class="mac-agent-note-tag">备注：${escapeHTML(item.agentNote)}</span>
-         </div>`
-      : "";
-
   if (isDesign) {
     return `
       <div
@@ -278,7 +271,6 @@ function renderItemWrapperHTML(
         data-drop-before-item="${escapeHTML(item.id)}"
       >
         <div class="mac-row-design-inner">${controlHTML}</div>
-        ${agentStrip}
         ${
           isSelected
             ? `<div class="mac-row-floating-tools">

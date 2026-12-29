@@ -2233,6 +2233,9 @@ textarea:focus-visible,
   height: var(--ctrl-sm);
   padding: 0 var(--space-2);
   font-size: 11px;
+}
+
+.options-editor .mini-ghost-btn {
   align-self: flex-start;
 }
 

@@ -110,13 +110,6 @@ function renderAppInspector(store: StudioStore): string {
     </div>
 
     <div class="insp-section">
-      <div class="insp-label">整体需求说明（给 AI 看）</div>
-      <label class="insp-field">
-        <textarea rows="4" data-insp="app.agentContext" placeholder="用大白话告诉 AI 这个软件是做什么的、有什么偏好…">${escapeHTML(bp.agentContext ?? "")}</textarea>
-      </label>
-    </div>
-
-    <div class="insp-section">
       <div class="insp-label">当前统计</div>
       <div class="insp-kv"><span>侧边栏页面</span><strong>${val.tabCount} 个</strong></div>
       <div class="insp-kv"><span>设置项</span><strong>${val.controlCount} 项</strong></div>
@@ -275,13 +268,6 @@ function renderItemInspector(tab: BlueprintTab, sec: BlueprintSection, item: Blu
            </div>`
         : ""
     }
-
-    <div class="insp-section">
-      <div class="insp-label">补充说明（给 AI 看）</div>
-      <label class="insp-field">
-        <textarea rows="3" data-insp="item.agentNote" placeholder="可选：用自然语言说明点它之后要做什么…">${escapeHTML(item.agentNote ?? "")}</textarea>
-      </label>
-    </div>
 
     <div class="insp-actions">
       <button type="button" class="btn-secondary" data-item-dup="${escapeHTML(item.id)}" data-section-id="${escapeHTML(sec.id)}" data-tab-id="${escapeHTML(tab.id)}">复制</button>
